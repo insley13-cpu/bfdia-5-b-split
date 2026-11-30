@@ -62,6 +62,16 @@ let f = 19;
 let levels = new Array(levelCount);
 let startLocations = new Array(levelCount);
 const locations = new Array(6);
+const SPLIT_DOOR = 135;
+const SPLIT_ROUTES_PREFIX = '\tSPLIT:';
+let splitDoorPosition;
+let splitDoorRoutesByLevel = [];
+let splitDoorMessage = '';
+let pendingSplitRoute;
+let splitEntryCharacter = null;
+let replaySplitCharacter = null;
+let splitSettingsDialog;
+let splitChoiceDialog;
 let bgs = new Array(levelCount);
 let levelStart = 0;
 let levelWidth = 0;
@@ -123,6 +133,7 @@ const difficultyMap = [
 ];
 
 function clearVars() {
+	splitEntryCharacter = null;
 	deathCount = timer = coins = bonusProgress = levelProgress = 0;
 	bonusesCleared = new Array(33).fill(false);
 	gotCoin = new Array(levelCount).fill(false);
@@ -132,6 +143,7 @@ function saveGame() {
 		if (levelpackType === 1) return;
 		levelpackProgress[exploreLevelPageLevel.id].levelProgress = levelProgress;
 		levelpackProgress[exploreLevelPageLevel.id].coins = gotCoin;
+		levelpackProgress[exploreLevelPageLevel.id].splitEntryCharacter = splitEntryCharacter;
 		levelpackProgress[exploreLevelPageLevel.id].deaths = deathCount;
 		levelpackProgress[exploreLevelPageLevel.id].timer = timer;
 		saveLevelpackProgress();
@@ -277,6 +289,7 @@ function tileAt(j, i, y) {
 
 // Load Level Data
 function loadLevels() {
+	splitDoorRoutesByLevel = [];
 	levelCount = 53;
 	levels = new Array(levelCount);
 	startLocations = new Array(levelCount);
@@ -378,6 +391,7 @@ function loadLevels() {
 
 function loadLevelpack(levelData) {
 	levelCount = levelData.length;
+	splitDoorRoutesByLevel = new Array(levelCount);
 	levels = new Array(levelCount);
 	startLocations = new Array(levelCount);
 	bgs = new Array(levelCount);
@@ -391,10 +405,7 @@ function loadLevelpack(levelData) {
 	for (let lvl = 0; lvl < levelCount; lvl++) {
 		let i = 0;
 		let lines = levelData[lvl].data.replace(/\r/gi, '').split('\n');
-		while (lines[i] === '') i++;
-
-		// 5beam allows these in levels
-		if (lines[0] === "loadedLevels=") lines.shift()
+		while (lines[i] === '' || lines[i] === 'loadedLevels=') i++;
 
 		// Read Level Name
 		levelName[lvl] = lines[i];
@@ -468,8 +479,28 @@ function loadLevelpack(levelData) {
 		// Read Necessary Deaths
 		mdao2 += parseInt(lines[i], 10);
 		mdao[lvl] = mdao2;
-		// i++;
+		splitDoorRoutesByLevel[lvl] = readSplitRoutes(lines[i]);
 	}
+}
+
+// Optional metadata shares the necessary-deaths line so legacy parsers can still read its integer.
+function readSplitRoutes(line) {
+	const metadataStart = line?.indexOf(SPLIT_ROUTES_PREFIX) ?? -1;
+	if (metadataStart === -1) return null;
+	const data = line.slice(metadataStart + SPLIT_ROUTES_PREFIX.length);
+	try {
+		const routes = JSON.parse(data);
+		if (
+			Array.isArray(routes) && routes.length === 2 &&
+			routes.every(route => route && Number.isInteger(route.character) && names[route.character] &&
+				typeof route.destination === 'string' && route.destination.trim()) &&
+			routes[0].character !== routes[1].character &&
+			routes[0].destination.trim() !== routes[1].destination.trim()
+		) return routes.map(({character, destination}) => ({character, destination: destination.trim()}));
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) throw error;
+	}
+	return null;
 }
 
 // [0]  - collide down
@@ -2059,6 +2090,7 @@ let myLevelChars;
 let myLevelDialogue;
 let myLevelInfo;
 let myLevelNecessaryDeaths;
+let editorSplitRoutes = [null, null, null];
 let dialogueTabCharHover = [-1,0];
 let scale = 20;
 let tool = 0;
@@ -2068,6 +2100,8 @@ let pmouseIsDown = false;
 let mousePressedLastFrame;
 let LCEndGateX = 0;
 let LCEndGateY = 0;
+let LCSplitDoorX = -1;
+let LCSplitDoorY = -1;
 let LCCoinX = 0;
 let LCCoinY = 0;
 let cardinal = [[0, -1], [0, 1], [-1, 0], [1, 0]];
@@ -2271,7 +2305,7 @@ async function loadingScreen() {
 		imgBgs[i] = await createImage(resourceData['bg/bg' + i.toString().padStart(4, '0') + '.png']);
 	}
 	for (let i = 0; i < blockProperties.length; i++) {
-		if (i == 135) continue; // Split Door is drawn directly.
+		if (i === SPLIT_DOOR) continue; // Split Door is drawn directly.
 		let id = i.toString().padStart(4, '0');
 		if (blockProperties[i][16] == 1 || (blockProperties[i][15] && blockProperties[i][16] == 0)) {
 			svgTiles[i] = await createImage(resourceData['blocks/b' + id + '.svg']);
@@ -2584,6 +2618,7 @@ function playExploreLevel(continueGame=false) {
 		clearVars();
 		if (continueGame) {
 			levelProgress = levelpackProgress[exploreLevelPageLevel.id].levelProgress;
+			splitEntryCharacter = levelpackProgress[exploreLevelPageLevel.id].splitEntryCharacter ?? null;
 			gotCoin = levelpackProgress[exploreLevelPageLevel.id].coins;
 			coins = 0;
 			levelpackProgress[exploreLevelPageLevel.id].coins.forEach(e => {
@@ -2732,6 +2767,7 @@ function enterBaseLevelpackLevelSelect() {
 	menuScreen = 2;
 	if (playingLevelpack) loadLevels();
 	playingLevelpack = false;
+	splitEntryCharacter = null;
 
 }
 
@@ -2762,6 +2798,133 @@ function playGame() {
 	menuScreen = 0;
 	musicSound.play();
 	musicSound.loop = true;
+}
+
+function splitDialogOpen() {
+	return splitChoiceDialog?.open || splitSettingsDialog?.open;
+}
+
+function showSplitDialog(dialog) {
+	_keysDown.fill(false);
+	mouseIsDown = pmouseIsDown = false;
+	touchCount = 0;
+	dialog.showModal();
+}
+
+function setupSplitDoorDialogs() {
+	splitSettingsDialog = document.getElementById('split-settings');
+	splitChoiceDialog = document.getElementById('split-choice');
+	const form = splitSettingsDialog.querySelector('form');
+	form.addEventListener('submit', event => {
+		event.preventDefault();
+		const fields = new FormData(form);
+		const routes = [0, 1].map(i => ({
+			character: Number(fields.get('character' + i)),
+			destination: fields.get('destination' + i).trim()
+		}));
+		const error = form.querySelector('[role="alert"]');
+		if (routes[0].character === routes[1].character) {
+			error.textContent = 'Choose two different characters.';
+			return;
+		}
+		if (!routes[0].destination || !routes[1].destination || routes[0].destination === routes[1].destination) {
+			error.textContent = 'Enter two different destination level names.';
+			return;
+		}
+		if (routes.some(route => route.destination === myLevelInfo.name.trim())) {
+			error.textContent = 'Choose destinations other than this level.';
+			return;
+		}
+		setUndo();
+		editorSplitRoutes[1] = routes;
+		splitSettingsDialog.close();
+	});
+	splitSettingsDialog.querySelector('[data-cancel]').onclick = () => splitSettingsDialog.close();
+	splitChoiceDialog.addEventListener('cancel', event => event.preventDefault());
+	splitChoiceDialog.addEventListener('keydown', event => {
+		if (event.key === '1' || event.key === '2') {
+			event.preventDefault();
+			splitChoiceDialog.querySelectorAll('button')[Number(event.key) - 1].click();
+		}
+	});
+}
+
+function openSplitDoorSettings() {
+	const form = splitSettingsDialog.querySelector('form');
+	const eligible = [...new Set(myLevelChars[1]
+		.filter(([id, x, y, state]) => names[id] && x >= 0 && y >= 0 && state >= 9)
+		.map(([id]) => id))];
+	if (eligible.length < 2) {
+		setLCMessage('Place two different playable or rescuable characters to set Split Door destinations.');
+		return;
+	}
+
+	const routes = editorSplitRoutes[1];
+	for (let i = 0; i < 2; i++) {
+		const character = form.elements['character' + i];
+		character.replaceChildren(...eligible.map(id => new Option(names[id], id)));
+		character.value = eligible.includes(routes?.[i].character) ? routes[i].character : eligible[i];
+		form.elements['destination' + i].value = routes?.[i].destination ?? '';
+	}
+	const savedTitles = [...new Set(Object.values(lcSavedLevels).map(level => level.title.trim()))];
+	form.querySelector('datalist').replaceChildren(...savedTitles.map(title => new Option(title)));
+	form.querySelector('[role="alert"]').textContent = '';
+	editingTextBox = false;
+	deselectAllTextBoxes();
+	showSplitDialog(splitSettingsDialog);
+}
+
+function updateSplitDoor() {
+	splitDoorMessage = '';
+	if (!splitDoorPosition || wipeTimer !== 0 || cutScene === 1 || cutScene === 2) return;
+
+	const [x, y] = splitDoorPosition;
+	const atDoor = char.filter(entity => entity.charState === 10 && entity.deathTimer >= 30 &&
+		Math.abs(entity.x - x * 30) <= 30 && Math.abs(entity.y - (y * 30 + 10)) <= 50);
+	if (atDoor.length === 0) return;
+
+	const routes = playMode === 2 || playMode === 3 ? editorSplitRoutes[1] : splitDoorRoutesByLevel[currentLevel];
+	if (!routes) {
+		splitDoorMessage = 'Set Split Door destinations in the level editor.';
+		return;
+	}
+	if (!routes.every(route => atDoor.some(entity => entity.id === route.character))) {
+		splitDoorMessage = 'Bring ' + routes.map(route => names[route.character]).join(' and ') + ' to the Split Door.';
+		return;
+	}
+	if (!playingLevelpack || playMode === 2 || playMode === 3) {
+		splitDoorMessage = 'Play a levelpack containing both destinations to use the Split Door.';
+		return;
+	}
+
+	const choices = routes.map(route => {
+		const level = levelName.findIndex(name => name.trim() === route.destination);
+		return {...route, level};
+	});
+	for (const {character, destination, level} of choices) {
+		if (level < 0 || level === currentLevel || levelName.findLastIndex(name => name.trim() === destination) !== level) {
+			splitDoorMessage = 'Each Split Door destination needs a unique level name in this pack.';
+			return;
+		}
+		if (!startLocations[level].some(([id, x, , y, , state]) => id === character && state === 10 &&
+			x >= 0 && x < levels[level][0].length && y >= 0 && y < levels[level].length)) {
+			splitDoorMessage = 'Place ' + names[character] + ' as a playable character in their destination.';
+			return;
+		}
+	}
+
+	const buttons = splitChoiceDialog.querySelectorAll('button');
+	choices.forEach((route, i) => {
+		buttons[i].querySelector('strong').textContent = names[route.character];
+		buttons[i].querySelector('span').textContent = route.destination;
+		buttons[i].onclick = () => {
+			pendingSplitRoute = route;
+			transitionType = 1;
+			wipeTimer = 1;
+			splitChoiceDialog.close();
+		};
+	});
+	showSplitDialog(splitChoiceDialog);
 }
 
 function testLevelCreator() {
@@ -3086,7 +3249,18 @@ function drawLevelButtons() {
 	ctx.textBaseline = 'top';
 	ctx.font = 'bold 32px Helvetica';
 	ctx.fillText(currentLevelDisplayName, 12.85, 495.45);
-	drawMenu2_3Button(0, 837.5, 486.95, playMode == 3 ? exitExploreLevel : playMode == 2 ? exitTestLevel : menu3Menu);
+	if (!pendingSplitRoute) {
+		drawMenu2_3Button(0, 837.5, 486.95, playMode == 3 ? exitExploreLevel : playMode == 2 ? exitTestLevel : menu3Menu);
+	}
+	if (splitDoorMessage) {
+		ctx.font = 'bold 18px Helvetica';
+		const width = ctx.measureText(splitDoorMessage).width + 24;
+		ctx.fillStyle = '#29183c';
+		ctx.fillRect((cwidth - width) / 2, 12, width, 36);
+		ctx.fillStyle = '#ffffff';
+		ctx.textAlign = 'center';
+		ctx.fillText(splitDoorMessage, cwidth / 2, 20);
+	}
 }
 
 //https://thewebdev.info/2021/05/15/how-to-add-line-breaks-into-the-html5-canvas-with-filltext/
@@ -3179,6 +3353,7 @@ function fitString(context, str, maxWidth) {
 }
 
 function playLevel(i) {
+	replaySplitCharacter = null;
 	if (i == levelProgress) playMode = 0;
 	else if (i < levelProgress) playMode = 1;
 	currentLevel = i;
@@ -3190,6 +3365,10 @@ function playLevel(i) {
 }
 
 function resetLevel() {
+	pendingSplitRoute = null;
+	splitDoorPosition = null;
+	splitDoorMessage = '';
+	locations.fill(undefined);
 	HPRCBubbleFrame = 0;
 	tileDepths = [[], [], [], []];
 	if (playMode == 2) {
@@ -3316,6 +3495,7 @@ function resetLevel() {
 		if (currentLevel === 0 && !playingLevelpack) levels[0][13][29] = levels[0][13][30] = levels[0][13][31] = quirksMode ? 16 : 1; // Adds converyors back to level 1 on quirks mode.
 
 		copyLevel(levels[currentLevel]);
+		char = new Array(charCount);
 		charCount2 = 0;
 		HPRC1 = HPRC2 = 1000000;
 		for (let i = 0; i < charCount; i++) {
@@ -3369,9 +3549,13 @@ function resetLevel() {
 	}
 	charDepths = new Array((charCount + 1) * 2).fill(-1);
 	for (let i = 0; i < charCount; i++) charDepths[i * 2] = Math.floor(charCount - i - 1);
-	// move the control to the front
-	charDepths[(charCount - 1) * 2] = -1;
-	charDepths[charCount * 2] = 0;
+	// Start a branch with the selected character while keeping the authored cast and entity indices.
+	const entryCharacter = playMode === 0 ? splitEntryCharacter : replaySplitCharacter;
+	const branchControl = playingLevelpack && entryCharacter !== null
+		? char.findIndex(entity => entity.id === entryCharacter && entity.charState === 10)
+		: -1;
+	control = Math.max(branchControl, 0);
+	swapDepths(control, charCount * 2);
 	charDepth = levelWidth * levelHeight + charCount * 2;
 	getTileDepths();
 	calculateShadowsAndBorders();
@@ -3386,18 +3570,17 @@ function resetLevel() {
 	recover = false;
 	cornerHangTimer = 0;
 	charsAtEnd = 0;
-	control = 0;
 	cutScene = 0;
 	bgXScale = Math.max(((levelWidth - 32) * 10 + 960) / 9.6, 100);
 	bgYScale = Math.max(((levelHeight - 18) * 10 + 540) / 5.4, 100);
 	drawLevelBG();
-	cameraX = Math.min(Math.max(char[0].x - 480, 0), levelWidth * 30 - 960);
-	cameraY = Math.min(Math.max(char[0].y - 270, 0), levelHeight * 30 - 540);
+	cameraX = Math.min(Math.max(char[control].x - 480, 0), levelWidth * 30 - 960);
+	cameraY = Math.min(Math.max(char[control].y - 270, 0), levelHeight * 30 - 540);
 	gotThisCoin = false;
 	levelTimer = 0;
 	recoverTimer = 0;
 	levelTimer2 = getTimer();
-	if (char[0].charState <= 9) changeControl();
+	if (char[control].charState <= 9) changeControl();
 
 	doorLightFade = new Array(charCount2).fill(0);
 	doorLightFadeDire = new Array(charCount2).fill(0);
@@ -4015,9 +4198,11 @@ function getTileDepths() {
 					tileDepths[0].push({x: x, y: y});
 				}
 
-				if (thisLevel[y][x] == 6 || thisLevel[y][x] == 135) {
+				if (thisLevel[y][x] == 6) {
 					locations[0] = x;
 					locations[1] = y;
+				} else if (thisLevel[y][x] === SPLIT_DOOR) {
+					splitDoorPosition = [x, y];
 				}
 				if (thisLevel[y][x] == 12) {
 					locations[2] = x;
@@ -4068,16 +4253,16 @@ function addTileMovieClip(x, y, context) {
 			}
 			// context.drawImage(svgTiles[t][0], x*30, y*30);
 		}
-	} else if (t == 6 || t == 135) {
+	} else if (t == 6 || t === SPLIT_DOOR) {
 		// Door
 		let bgid = playMode == 2 || playMode == 3 ? selectedBg : bgs[currentLevel];
 		context.fillStyle = bgid == 9 || bgid == 10 ? '#999999' : '#505050';
 		context.fillRect((x - 1) * 30, (y - 3) * 30, 60, 120);
-		if (t == 135) {
+		if (t === SPLIT_DOOR) {
 			context.fillStyle = '#AA55FF';
 			context.fillRect((x - 1) * 30 + 27, (y - 3) * 30, 6, 120);
 		}
-		for (let i = 0; i < charCount2; i++) {
+		for (let i = 0; t === 6 && i < charCount2; i++) {
 			context.fillStyle =
 				'rgb(' +
 				mapRange(doorLightFade[i], 0, 1, 40, 0) +
@@ -4122,7 +4307,7 @@ function calculateShadowsAndBorders() {
 		for (let x = 0; x < levelWidth; x++) {
 			if (thisLevel[y][x] >= 1) {
 				let t = thisLevel[y][x];
-				if (t == 6 || t == 135) {
+				if (t == 6 || t === SPLIT_DOOR) {
 					for (let x2 = 0; x2 < 2 && x - x2 >= 0; x2++) {
 						for (let y2 = 0; y2 < 4 && y - y2 >= 0; y2++) {
 							setAmbientShadow(x - x2, y - y2);
@@ -5138,6 +5323,7 @@ function resetLevelCreator() {
 	levelHeight = 18;
 	clearMyWholeLevel();
 	myLevelNecessaryDeaths = 0;
+	editorSplitRoutes = [null, null, null];
 	charDropdown = -1;
 	charsTabScrollBar = 0;
 	tileTabScrollBar = 0;
@@ -5154,6 +5340,7 @@ function resetLevelCreator() {
 	// setEndGateLights();
 	LCEndGateX = -1;
 	LCEndGateY = -1;
+	LCSplitDoorX = LCSplitDoorY = -1;
 	LCCoinX = -1;
 	LCCoinY = -1;
 	char = [];
@@ -5398,6 +5585,7 @@ function fillTile(x, y, after, before) {
 		}
 		rc.shift();
 	}
+	setCoinAndDoorPos();
 	updateLCtiles();
 }
 
@@ -5424,6 +5612,7 @@ function undo() {
 	// 	levelCreator.tools.tool9.gotoAndStop(2);
 	// }
 	undid = !undid;
+	setCoinAndDoorPos();
 	levelTimer = 0;
 	char = new Array(myLevelChars[1].length);
 	for (let i = 0; i < myLevelChars[1].length; i++) {
@@ -5457,6 +5646,7 @@ function copyRect() {
 }
 
 function LCSwapLevelData(a, b) {
+	editorSplitRoutes[b] = editorSplitRoutes[a];
 	myLevel[b] = new Array(myLevel[a].length);
 	for (let y = 0; y < myLevel[a].length; y++) {
 		myLevel[b][y] = new Array(myLevel[a][0].length);
@@ -5596,10 +5786,10 @@ function updateLCtiles() {
 						(scale * vb[3]) / 30
 					);
 				}
-			} else if (tile == 6 || tile == 135) {
+			} else if (tile == 6 || tile === SPLIT_DOOR) {
 				osctx3.fillStyle = '#505050';
 				osctx3.fillRect(tlx + (x - 1) * scale, tly + (y - 3) * scale, scale * 2, scale * 4);
-				if (tile == 135) {
+				if (tile === SPLIT_DOOR) {
 					osctx3.fillStyle = '#AA55FF';
 					osctx3.fillRect(tlx + (x - 0.1) * scale, tly + (y - 3) * scale, scale * 0.2, scale * 4);
 				}
@@ -6345,7 +6535,7 @@ function generateLevelString() {
 	}
 
 	var lcLevelString = '\r\n';
-	lcLevelString += myLevelInfo.name == '' ? 'Untitled level' : myLevelInfo.name + '\r\n';
+	lcLevelString += (myLevelInfo.name || 'Untitled level') + '\r\n';
 	lcLevelString +=
 		levelWidth.toString().padStart(2, '0') +
 		',' +
@@ -6400,7 +6590,11 @@ function generateLevelString() {
 			myLevelDialogue[1][i].text +
 			'\r\n';
 	}
-	lcLevelString += myLevelNecessaryDeaths.toString().padStart(6, '0') + '\r\n';
+	lcLevelString += myLevelNecessaryDeaths.toString().padStart(6, '0');
+	if (LCSplitDoorX !== -1 && editorSplitRoutes[1]) {
+		lcLevelString += SPLIT_ROUTES_PREFIX + JSON.stringify(editorSplitRoutes[1]);
+	}
+	lcLevelString += '\r\n';
 
 	return lcLevelString;
 }
@@ -6414,6 +6608,7 @@ function openLevelLoader() {
 
 function readLevelString(str) {
 	setUndo();
+	editorSplitRoutes[1] = null;
 	let lines = str.split('\r\n');
 	if (lines.length == 1) lines = str.split('\n');
 	let i = 0;
@@ -6602,9 +6797,11 @@ function readLevelString(str) {
 	}
 
 	myLevelNecessaryDeaths = parseInt(lines[i], 10);
+	editorSplitRoutes[1] = readSplitRoutes(lines[i]);
 }
 
 function readExploreLevelString(str) {
+	editorSplitRoutes = [null, null, null];
 	myLevelChars = new Array(3);
 	myLevel = new Array(3);
 	myLevelDialogue = new Array(3);
@@ -6785,6 +6982,7 @@ function readExploreLevelString(str) {
 	}
 
 	myLevelNecessaryDeaths = parseInt(lines[i], 10);
+	editorSplitRoutes[1] = readSplitRoutes(lines[i]);
 }
 
 function setLCMessage(text) {
@@ -6852,13 +7050,21 @@ function resetCharPositions() {
 }
 
 function setCoinAndDoorPos() {
-	LCEndGateX = LCEndGateY = LCCoinX = LCCoinY = -1;
+	LCEndGateX = LCEndGateY = LCSplitDoorX = LCSplitDoorY = LCCoinX = LCCoinY = -1;
 	for (let i = 0; i < myLevel[1].length; i++) {
 		for (let j = 0; j < myLevel[1][i].length; j++) {
-			if (myLevel[1][i][j] == 6 || myLevel[1][i][j] == 135) {
+			if (myLevel[1][i][j] == 6) {
 				if (LCEndGateX == -1 && LCEndGateY == -1) {
 					LCEndGateX = j;
 					LCEndGateY = i;
+				} else {
+					myLevel[1][i][j] = 0;
+				}
+			}
+			if (myLevel[1][i][j] === SPLIT_DOOR) {
+				if (LCSplitDoorX === -1) {
+					LCSplitDoorX = j;
+					LCSplitDoorY = i;
 				} else {
 					myLevel[1][i][j] = 0;
 				}
@@ -7155,13 +7361,13 @@ function exploreDrawThumbTile(context, x, y, tile) {
 		} else if (blockProperties[tile][16] > 1) {
 			context.drawImage(svgTiles[tile][0], x * 30 + svgTilesVB[tile][0][0], y * 30 + svgTilesVB[tile][0][1], svgTilesVB[tile][0][2], svgTilesVB[tile][0][3]);
 		}
-	} else if (tile == 6 || tile == 135) {
+	} else if (tile == 6 || tile === SPLIT_DOOR) {
 		// Door
 		// let bgid = playMode==2?selectedBg:bgs[currentLevel];
 		// context.fillStyle = bgid==9||bgid==10?'#999999':'#505050';
 		context.fillStyle = '#505050';
 		context.fillRect((x - 1) * 30, (y - 3) * 30, 60, 120);
-		if (tile == 135) {
+		if (tile === SPLIT_DOOR) {
 			context.fillStyle = '#AA55FF';
 			context.fillRect((x - 1) * 30 + 27, (y - 3) * 30, 6, 120);
 		}
@@ -7296,6 +7502,7 @@ function createNewLevelpack() {
 }
 
 function touchstart(event) {
+	if (splitDialogOpen()) return;
 	event.preventDefault();
 	touchCount++;
 	mousemove(event.changedTouches[0]);
@@ -7303,28 +7510,33 @@ function touchstart(event) {
 }
 
 function touchend(event) {
+	if (splitDialogOpen()) return;
 	event.preventDefault();
 	touchCount--;
 	if (touchCount == 0) mouseup(event);
 }
 
 function touchcancel(event) {
+	if (splitDialogOpen()) return;
 	event.preventDefault();
 	touchCount--;
 	if (touchCount == 0) mouseIsDown = false;
 }
 
 function touchmove(event) {
+	if (splitDialogOpen()) return;
 	event.preventDefault();
 	mousemove(event.changedTouches[0]);
 }
 
 function mousemove(event) {
+	if (splitDialogOpen()) return;
 	_xmouse = event.pageX*addedZoom - canvasReal.getBoundingClientRect().left;
 	_ymouse = event.pageY*addedZoom - canvasReal.getBoundingClientRect().top;
 }
 
 function mousedown(event) {
+	if (splitDialogOpen()) return;
 	mouseIsDown = true;
 	lastClickX = _xmouse;
 	lastClickY = _ymouse;
@@ -7421,12 +7633,14 @@ function mousedown(event) {
 										!(_keysDown[18] && myLevel[1][y + i][x + j] != 0) &&
 										testTile != 0 &&
 										testTile != 6 &&
+										testTile !== SPLIT_DOOR &&
 										testTile != 12
 									)
 										myLevel[1][y + i][x + j] = testTile;
 								}
 							}
 						}
+						setCoinAndDoorPos();
 						updateLCtiles();
 						// selectedTab = 2;
 						// setTool(0);
@@ -7513,6 +7727,7 @@ function mousedown(event) {
 }
 
 function mouseup(event) {
+	if (splitDialogOpen()) return;
 	mouseIsDown = false;
 
 	// Makes copying possible on Safari.
@@ -7539,6 +7754,7 @@ function mouseup(event) {
 					y++;
 				}
 				clearRectSelect();
+				setCoinAndDoorPos();
 				updateLCtiles();
 			}
 		}
@@ -7546,6 +7762,7 @@ function mouseup(event) {
 }
 
 function keydown(event) {
+	if (splitDialogOpen()) return;
 	_keysDown[event.keyCode || event.charCode] = true;
 
 	if (editingTextBox && event.key) {
@@ -7620,6 +7837,7 @@ function handlePaste(e) {
 }
 
 function setup() {
+	setupSplitDoorDialogs();
 	osc1 = document.createElement('canvas');
 	osc1.width = cwidth;
 	osc1.height = cheight;
@@ -7709,6 +7927,7 @@ function setup() {
 }
 
 function draw() {
+	if (splitDialogOpen()) return;
 	let charDropdownY;
 	let x;
 	let y;
@@ -7758,7 +7977,7 @@ function draw() {
 					// resetting preexisting level
 					if (!quirksMode) timer += getTimer() - levelTimer2;
 					resetLevel();
-				} else if (charsAtEnd >= charCount2) {
+				} else if (pendingSplitRoute || charsAtEnd >= charCount2) {
 					// beat the level!
 					if (playMode != 2 && gotThisCoin && !gotCoin[currentLevel]) {
 						gotCoin[currentLevel] = true;
@@ -7767,11 +7986,17 @@ function draw() {
 					}
 					timer += getTimer() - levelTimer2;
 					if (playMode == 0) {
-						currentLevel++;
+						splitEntryCharacter = pendingSplitRoute?.character ?? null;
+						currentLevel = pendingSplitRoute?.level ?? currentLevel + 1;
 						if (!quirksMode) toSeeCS = true; // This line was absent in the original source, but without it dialogue doesn't play after level 1 when on a normal playthrough.
 						levelProgress = currentLevel;
 						if (currentLevel < levelCount) resetLevel();
 						else exitLevel();
+					} else if (pendingSplitRoute) {
+						replaySplitCharacter = pendingSplitRoute.character;
+						currentLevel = pendingSplitRoute.level;
+						toSeeCS = true;
+						resetLevel();
 					} else {
 						if (playMode == 3) {
 							exitExploreLevel();
@@ -8373,7 +8598,7 @@ function draw() {
 							if (!char[i].atEnd) {
 								charsAtEnd++;
 								doorLightFadeDire[charsAtEnd - 1] = 1;
-								if (charsAtEnd >= charCount2) {
+								if (charsAtEnd >= charCount2 && !pendingSplitRoute) {
 									wipeTimer = 1;
 									if (playMode == 0) {
 										transitionType = 1;
@@ -8394,6 +8619,8 @@ function draw() {
 					if (i == control) setCamera();
 				}
 			}
+
+			updateSplitDoor();
 
 			// This is an easter egg I added for The Wiki Camp 2. You can ignore it.
 			if (currentLevel == 52 && onRect(_xmouse, _ymouse, 674, 142, 30, 30)) {
@@ -8937,7 +9164,7 @@ function draw() {
 									}
 								}
 							}
-							if (i == 6 || i == 135) {
+							if (i == 6 || i === SPLIT_DOOR) {
 								ctx.fillStyle = '#505050';
 								ctx.fillRect(
 									660 + (bdist - bs) + (j % bpr) * bdist + bs / 4,
@@ -8945,7 +9172,7 @@ function draw() {
 									bs / 2,
 									bs
 								);
-								if (i == 135) {
+								if (i === SPLIT_DOOR) {
 									ctx.fillStyle = '#AA55FF';
 									ctx.fillRect(660 + (bdist - bs) + (j % bpr) * bdist + bs * 0.475, (selectedTab + 1) * tabHeight + (bdist - bs) + Math.floor(j / bpr) * bdist, bs * 0.05, bs);
 								}
@@ -9255,6 +9482,9 @@ function draw() {
 					// }
 
 					drawSimpleButton(loggedInExploreUser5beamID ? 'Share to Explore' : 'Share to Explore as Guest', shareToExplore, 675, tabWindowY + 210, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
+					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b', {
+						enabled: LCSplitDoorX !== -1
+					});
 					drawMenu0Button('EXIT', 846, cheight - 50, false, menuExitLevelCreator, 100);
 					// drawMenu2_3Button(0, 837.5, 486.95, menuExitLevelCreator);
 					break;
@@ -9311,6 +9541,7 @@ function draw() {
 							else if (i == 11) {
 								setUndo();
 								clearMyLevel(1);
+								setCoinAndDoorPos();
 								updateLCtiles();
 							}
 						}
@@ -9376,12 +9607,11 @@ function draw() {
 								myLevel[1][y][x] = i;
 								redraw = true;
 							}
-							if ((i == 6 || i == 135) && (x != LCEndGateX || y != LCEndGateY)) {
-								if (LCEndGateY != -1) myLevel[1][LCEndGateY][LCEndGateX] = 0;
-								LCEndGateX = x;
-								LCEndGateY = y;
-								setEndGateLights();
-								redraw = true;
+							if (i === 6 && LCEndGateY !== -1 && (x !== LCEndGateX || y !== LCEndGateY)) {
+								myLevel[1][LCEndGateY][LCEndGateX] = 0;
+							}
+							if (i === SPLIT_DOOR && LCSplitDoorY !== -1 && (x !== LCSplitDoorX || y !== LCSplitDoorY)) {
+								myLevel[1][LCSplitDoorY][LCSplitDoorX] = 0;
 							}
 							if (i == 12 && (x != LCCoinX || y != LCCoinY)) {
 								if (LCCoinY != -1) myLevel[1][LCCoinY][LCCoinX] = 0;
@@ -9389,7 +9619,10 @@ function draw() {
 								LCCoinY = y;
 								redraw = true;
 							}
-							if (redraw) updateLCtiles();
+							if (redraw) {
+								setCoinAndDoorPos();
+								updateLCtiles();
+							}
 						}
 					}
 				}
@@ -10583,7 +10816,7 @@ function draw() {
 			whiteAlpha = 220 - wipeTimer * 4;
 		}
 	} else whiteAlpha = 0;
-	if (wipeTimer == 29 && menuScreen == 3 && (charsAtEnd >= charCount2 || transitionType == 0)) whiteAlpha = 100;
+	if (wipeTimer == 29 && menuScreen == 3 && (pendingSplitRoute || charsAtEnd >= charCount2 || transitionType == 0)) whiteAlpha = 100;
 	if (wipeTimer >= 60) wipeTimer = 0;
 	if (wipeTimer >= 1) wipeTimer++;
 

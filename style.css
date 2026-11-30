@@ -63,3 +63,93 @@ p{
 	image-rendering: crisp-edges;
 	-ms-interpolation-mode: nearest-neighbor;
 }
+.split-dialog {
+	box-sizing: border-box;
+	width: min(460px, calc(100vw - 32px));
+	margin: auto;
+	padding: 24px;
+	border: 2px solid #a855f7;
+	border-radius: 12px;
+	background: #29183c;
+	color: #fff;
+}
+
+.split-dialog::backdrop {
+	background: #0009;
+}
+
+.split-dialog h2,
+.split-dialog p,
+.split-dialog label,
+.split-dialog button > * {
+	color: inherit;
+}
+
+.split-dialog p {
+	margin: 10px 0 16px;
+	line-height: 1.4;
+}
+
+.split-route,
+.split-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-top: 12px;
+}
+
+.split-route label,
+.split-actions button {
+	flex: 1;
+	min-width: 125px;
+}
+
+.split-dialog label,
+.split-dialog input,
+.split-dialog select {
+	text-align: left;
+}
+
+.split-dialog input,
+.split-dialog select {
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: 4px;
+	padding: 8px;
+	color: #1b1224;
+}
+
+.split-dialog button {
+	padding: 10px 12px;
+	border: 1px solid #c9a5eb;
+	border-radius: 6px;
+	background: #5d3b82;
+	color: #fff;
+	cursor: pointer;
+	font-size: 1rem;
+}
+
+.split-dialog button:hover {
+	background: #764ba2;
+}
+
+.split-dialog button:focus-visible,
+.split-dialog input:focus-visible,
+.split-dialog select:focus-visible {
+	outline: 2px solid #e7c9ff;
+	outline-offset: 3px;
+}
+
+#split-choice button span {
+	display: block;
+	margin-top: 4px;
+	overflow-wrap: anywhere;
+}
+
+.split-dialog [role="alert"] {
+	color: #ffd0d9;
+}
+
+.split-dialog [role="alert"]:empty {
+	display: none;
+}
