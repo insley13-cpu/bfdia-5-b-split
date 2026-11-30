@@ -2849,7 +2849,19 @@ function setupSplitDoorDialogs() {
 	});
 }
 
+function selectSplitDoorTile() {
+	selectedTab = 2;
+	setTool(0);
+	setSelectedTile(SPLIT_DOOR);
+}
+
 function openSplitDoorSettings() {
+	if (LCSplitDoorX === -1) {
+		selectSplitDoorTile();
+		setLCMessage('Click the grid to place the Split Door, then choose Destinations.');
+		return;
+	}
+
 	const form = splitSettingsDialog.querySelector('form');
 	const eligible = [...new Set(myLevelChars[1]
 		.filter(([id, x, y, state]) => names[id] && x >= 0 && y >= 0 && state >= 9)
@@ -9112,10 +9124,24 @@ function draw() {
 					let bpr = 5;
 					let bs = 40;
 					let bdist = 53;
+					const splitDoorToolbarHeight = 42;
+					const paletteY = tabWindowY + splitDoorToolbarHeight;
+					const paletteHeight = tabWindowH - splitDoorToolbarHeight;
+
+					ctx.font = '18px Helvetica';
+					drawSimpleButton('Split Door', selectSplitDoorTile, 675, tabWindowY + 6, 130, 30, 5, '#ffffff',
+						selectedTile === SPLIT_DOOR && tool === 0 ? '#764ba2' : '#513477', '#6a4596', '#40305b',
+						{alt: 'Select the Split Door brush, then click the grid.'});
+					drawSimpleButton('Destinations', openSplitDoorSettings, 815, tabWindowY + 6, 130, 30, 5, '#ffffff',
+						'#513477', '#6a4596', '#40305b', {alt: 'Set the two destinations for the Split Door.'});
+
 					ctx.save();
+					ctx.beginPath();
+					ctx.rect(660, paletteY, 300, paletteHeight);
+					ctx.clip();
 					ctx.translate(0, -tileTabScrollBar);
-					if (mouseOnTabWindow && !lcPopUp) {
-						var mouseTileRow = _ymouse + tileTabScrollBar - tabWindowY;
+					if (mouseOnTabWindow && _ymouse >= paletteY && _xmouse < cwidth - 10 && !lcPopUp) {
+						var mouseTileRow = _ymouse + tileTabScrollBar - paletteY;
 						var mouseTileColumn = _xmouse - 660;
 						if (mouseTileRow % bdist < bdist - bs || mouseTileColumn % bdist < bdist - bs) {
 							mouseTileRow = -1;
@@ -9129,12 +9155,12 @@ function draw() {
 						var mouseTileColumn = -1;
 					}
 					for (let i = 0; i < blockProperties.length; i++) {
-						if (blockProperties[i][15]) {
+						if (blockProperties[i][15] && i !== SPLIT_DOOR) {
 							if (i == selectedTile) {
 								ctx.fillStyle = '#a0a0a0';
 								ctx.fillRect(
 									660 + (bdist - bs) + (j % bpr) * bdist - (bdist - bs) / 2,
-									(selectedTab + 1) * tabHeight +
+									paletteY +
 										(bdist - bs) +
 										Math.floor(j / bpr) * bdist -
 										(bdist - bs) / 2,
@@ -9150,7 +9176,7 @@ function draw() {
 									// ctx.fillRect(660 + (bdist-bs) + (j%bpr)*bdist - bpr/2, (selectedTab+1)*tabHeight + (bdist-bs) + Math.floor(j/bpr)*bdist - bpr/2, bs + bpr, bs + bpr);
 									ctx.fillRect(
 										660 + (bdist - bs) + (j % bpr) * bdist - (bdist - bs) / 2,
-										(selectedTab + 1) * tabHeight +
+										paletteY +
 											(bdist - bs) +
 											Math.floor(j / bpr) * bdist -
 											(bdist - bs) / 2,
@@ -9164,18 +9190,14 @@ function draw() {
 									}
 								}
 							}
-							if (i == 6 || i === SPLIT_DOOR) {
+							if (i == 6) {
 								ctx.fillStyle = '#505050';
 								ctx.fillRect(
 									660 + (bdist - bs) + (j % bpr) * bdist + bs / 4,
-									(selectedTab + 1) * tabHeight + (bdist - bs) + Math.floor(j / bpr) * bdist,
+									paletteY + (bdist - bs) + Math.floor(j / bpr) * bdist,
 									bs / 2,
 									bs
 								);
-								if (i === SPLIT_DOOR) {
-									ctx.fillStyle = '#AA55FF';
-									ctx.fillRect(660 + (bdist - bs) + (j % bpr) * bdist + bs * 0.475, (selectedTab + 1) * tabHeight + (bdist - bs) + Math.floor(j / bpr) * bdist, bs * 0.05, bs);
-								}
 							} else {
 								let img = blockProperties[i][16] > 1 ? svgTiles[i][blockProperties[i][17] ? _frameCount % blockProperties[i][16] : 0] : svgTiles[i];
 								let vb = blockProperties[i][16] > 1 ? svgTilesVB[i][blockProperties[i][17] ? _frameCount % blockProperties[i][16] : 0] : svgTilesVB[i];
@@ -9183,7 +9205,7 @@ function draw() {
 									let sc = bs / 30;
 									let tlx = 660 + (bdist - bs) + (j % bpr) * bdist;
 									let tly =
-										(selectedTab + 1) * tabHeight + (bdist - bs) + Math.floor(j / bpr) * bdist;
+										paletteY + (bdist - bs) + Math.floor(j / bpr) * bdist;
 									if (blockProperties[i][11] > 0 && blockProperties[i][11] < 13) {
 										ctx.save();
 										ctx.translate(tlx + 15 * sc, tly + 28 * sc);
@@ -9196,7 +9218,7 @@ function draw() {
 									ctx.drawImage(img, tlx + vb[0]*sc, tly + vb[1]*sc, vb[2]*sc, vb[3]*sc);
 								} else {
 									let sc = bs / vb[2];
-									ctx.drawImage(img, 660 + (bdist-bs) + (j%bpr)*bdist - (vb[2]*sc)/2 + bs/2, (selectedTab+1) * tabHeight + (bdist-bs) + Math.floor(j/bpr)*bdist - (vb[3]*sc)/2 + bs/2, vb[2]*sc, vb[3]*sc);
+									ctx.drawImage(img, 660 + (bdist-bs) + (j%bpr)*bdist - (vb[2]*sc)/2 + bs/2, paletteY + (bdist-bs) + Math.floor(j/bpr)*bdist - (vb[3]*sc)/2 + bs/2, vb[2]*sc, vb[3]*sc);
 								}
 							}
 							j++;
@@ -9205,9 +9227,9 @@ function draw() {
 					ctx.restore();
 
 					var tabContentsHeight = bdist - bs + Math.floor((j - 1) / bpr + 1) * bdist;
-					var scrollBarH = (tabWindowH / tabContentsHeight) * tabWindowH;
+					var scrollBarH = (paletteHeight / tabContentsHeight) * paletteHeight;
 					var scrollBarY =
-						tabWindowY + (tileTabScrollBar / (tabContentsHeight - tabWindowH)) * (tabWindowH - scrollBarH);
+						paletteY + (tileTabScrollBar / (tabContentsHeight - paletteHeight)) * (paletteHeight - scrollBarH);
 					if (
 						!draggingScrollbar &&
 						!lcPopUp &&
@@ -9223,9 +9245,9 @@ function draw() {
 						tileTabScrollBar = Math.floor(
 							Math.max(
 								Math.min(
-									((_ymouse - valueAtClick - tabWindowY) / (tabWindowH - scrollBarH)) *
-										(tabContentsHeight - tabWindowH),
-									tabContentsHeight - tabWindowH
+									((_ymouse - valueAtClick - paletteY) / (paletteHeight - scrollBarH)) *
+										(tabContentsHeight - paletteHeight),
+									tabContentsHeight - paletteHeight
 								),
 								0
 							)
@@ -9482,9 +9504,7 @@ function draw() {
 					// }
 
 					drawSimpleButton(loggedInExploreUser5beamID ? 'Share to Explore' : 'Share to Explore as Guest', shareToExplore, 675, tabWindowY + 210, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
-					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b', {
-						enabled: LCSplitDoorX !== -1
-					});
+					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b');
 					drawMenu0Button('EXIT', 846, cheight - 50, false, menuExitLevelCreator, 100);
 					// drawMenu2_3Button(0, 837.5, 486.95, menuExitLevelCreator);
 					break;
