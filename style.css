@@ -80,8 +80,7 @@ p{
 
 .split-dialog h2,
 .split-dialog p,
-.split-dialog label,
-.split-dialog button > * {
+.split-dialog label {
 	color: inherit;
 }
 
@@ -138,12 +137,6 @@ p{
 .split-dialog select:focus-visible {
 	outline: 2px solid #e7c9ff;
 	outline-offset: 3px;
-}
-
-#split-choice button span {
-	display: block;
-	margin-top: 4px;
-	overflow-wrap: anywhere;
 }
 
 .split-dialog [role="alert"] {

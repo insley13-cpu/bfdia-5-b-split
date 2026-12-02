@@ -71,7 +71,7 @@ let pendingSplitRoute;
 let splitEntryCharacter = null;
 let replaySplitCharacter = null;
 let splitSettingsDialog;
-let splitChoiceDialog;
+let splitReplayLevels = new Set();
 let bgs = new Array(levelCount);
 let levelStart = 0;
 let levelWidth = 0;
@@ -134,6 +134,7 @@ const difficultyMap = [
 
 function clearVars() {
 	splitEntryCharacter = null;
+	splitReplayLevels.clear();
 	deathCount = timer = coins = bonusProgress = levelProgress = 0;
 	bonusesCleared = new Array(33).fill(false);
 	gotCoin = new Array(levelCount).fill(false);
@@ -144,6 +145,7 @@ function saveGame() {
 		levelpackProgress[exploreLevelPageLevel.id].levelProgress = levelProgress;
 		levelpackProgress[exploreLevelPageLevel.id].coins = gotCoin;
 		levelpackProgress[exploreLevelPageLevel.id].splitEntryCharacter = splitEntryCharacter;
+		levelpackProgress[exploreLevelPageLevel.id].splitReplayLevels = [...splitReplayLevels];
 		levelpackProgress[exploreLevelPageLevel.id].deaths = deathCount;
 		levelpackProgress[exploreLevelPageLevel.id].timer = timer;
 		saveLevelpackProgress();
@@ -2619,6 +2621,7 @@ function playExploreLevel(continueGame=false) {
 		if (continueGame) {
 			levelProgress = levelpackProgress[exploreLevelPageLevel.id].levelProgress;
 			splitEntryCharacter = levelpackProgress[exploreLevelPageLevel.id].splitEntryCharacter ?? null;
+			splitReplayLevels = new Set(levelpackProgress[exploreLevelPageLevel.id].splitReplayLevels);
 			gotCoin = levelpackProgress[exploreLevelPageLevel.id].coins;
 			coins = 0;
 			levelpackProgress[exploreLevelPageLevel.id].coins.forEach(e => {
@@ -2801,7 +2804,7 @@ function playGame() {
 }
 
 function splitDialogOpen() {
-	return splitChoiceDialog?.open || splitSettingsDialog?.open;
+	return splitSettingsDialog?.open;
 }
 
 function showSplitDialog(dialog) {
@@ -2811,9 +2814,8 @@ function showSplitDialog(dialog) {
 	dialog.showModal();
 }
 
-function setupSplitDoorDialogs() {
+function setupSplitDoorSettings() {
 	splitSettingsDialog = document.getElementById('split-settings');
-	splitChoiceDialog = document.getElementById('split-choice');
 	const form = splitSettingsDialog.querySelector('form');
 	form.addEventListener('submit', event => {
 		event.preventDefault();
@@ -2840,13 +2842,6 @@ function setupSplitDoorDialogs() {
 		splitSettingsDialog.close();
 	});
 	splitSettingsDialog.querySelector('[data-cancel]').onclick = () => splitSettingsDialog.close();
-	splitChoiceDialog.addEventListener('cancel', event => event.preventDefault());
-	splitChoiceDialog.addEventListener('keydown', event => {
-		if (event.key === '1' || event.key === '2') {
-			event.preventDefault();
-			splitChoiceDialog.querySelectorAll('button')[Number(event.key) - 1].click();
-		}
-	});
 }
 
 function selectSplitDoorTile() {
@@ -2886,57 +2881,51 @@ function openSplitDoorSettings() {
 	showSplitDialog(splitSettingsDialog);
 }
 
+function findSplitSpawn(level, character) {
+	return startLocations[level]?.find(([id, x, , y, , state]) =>
+		id === character && state === 10 && x >= 0 && x < levels[level][0].length && y >= 0 && y < levels[level].length);
+}
+
 function updateSplitDoor() {
 	splitDoorMessage = '';
-	if (!splitDoorPosition || wipeTimer !== 0 || cutScene === 1 || cutScene === 2) return;
+	if (!splitDoorPosition || (wipeTimer > 0 && wipeTimer <= 30) || cutScene === 1 || cutScene === 2) return;
 
 	const [x, y] = splitDoorPosition;
 	const atDoor = char.filter(entity => entity.charState === 10 && entity.deathTimer >= 30 &&
 		Math.abs(entity.x - x * 30) <= 30 && Math.abs(entity.y - (y * 30 + 10)) <= 50);
 	if (atDoor.length === 0) return;
 
-	const routes = playMode === 2 || playMode === 3 ? editorSplitRoutes[1] : splitDoorRoutesByLevel[currentLevel];
+	const routes = playMode >= 2 ? editorSplitRoutes[1] : splitDoorRoutesByLevel[currentLevel];
 	if (!routes) {
 		splitDoorMessage = 'Set Split Door destinations in the level editor.';
 		return;
 	}
-	if (!routes.every(route => atDoor.some(entity => entity.id === route.character))) {
-		splitDoorMessage = 'Bring ' + routes.map(route => names[route.character]).join(' and ') + ' to the Split Door.';
+	const assigned = atDoor.filter(entity => routes.some(({character}) => character === entity.id));
+	if (assigned.length === 0) {
+		splitDoorMessage = 'Assign this character a Split Door destination in the editor.';
 		return;
 	}
-	if (!playingLevelpack || playMode === 2 || playMode === 3) {
-		splitDoorMessage = 'Play a levelpack containing both destinations to use the Split Door.';
+	// When two characters arrive on the same frame, follow the character the player is controlling.
+	const entrant = assigned.includes(char[control]) ? char[control] : assigned[0];
+	const route = routes.find(({character}) => character === entrant.id);
+	if (!playingLevelpack || playMode >= 2) {
+		splitDoorMessage = 'Play a level pack containing the destination to use the Split Door.';
 		return;
 	}
 
-	const choices = routes.map(route => {
-		const level = levelName.findIndex(name => name.trim() === route.destination);
-		return {...route, level};
-	});
-	for (const {character, destination, level} of choices) {
-		if (level < 0 || level === currentLevel || levelName.findLastIndex(name => name.trim() === destination) !== level) {
-			splitDoorMessage = 'Each Split Door destination needs a unique level name in this pack.';
-			return;
-		}
-		if (!startLocations[level].some(([id, x, , y, , state]) => id === character && state === 10 &&
-			x >= 0 && x < levels[level][0].length && y >= 0 && y < levels[level].length)) {
-			splitDoorMessage = 'Place ' + names[character] + ' as a playable character in their destination.';
-			return;
-		}
+	const level = levelName.findIndex(name => name.trim() === route.destination);
+	if (level < 0 || level === currentLevel || levelName.findLastIndex(name => name.trim() === route.destination) !== level) {
+		splitDoorMessage = 'Give ' + names[entrant.id] + ' a unique destination level name in this pack.';
+		return;
+	}
+	if (!findSplitSpawn(level, entrant.id)) {
+		splitDoorMessage = 'Place ' + names[entrant.id] + ' as a playable character in their destination.';
+		return;
 	}
 
-	const buttons = splitChoiceDialog.querySelectorAll('button');
-	choices.forEach((route, i) => {
-		buttons[i].querySelector('strong').textContent = names[route.character];
-		buttons[i].querySelector('span').textContent = route.destination;
-		buttons[i].onclick = () => {
-			pendingSplitRoute = route;
-			transitionType = 1;
-			wipeTimer = 1;
-			splitChoiceDialog.close();
-		};
-	});
-	showSplitDialog(splitChoiceDialog);
+	pendingSplitRoute = {level, character: entrant.id};
+	transitionType = 1;
+	wipeTimer = 29;
 }
 
 function testLevelCreator() {
@@ -3045,7 +3034,8 @@ function drawLevelButton(text, x, y, id, color) {
 		}
 		if (!mouseIsDown && levelButtonClicked === id) {
 			levelButtonClicked = -1;
-			if (id <= levelProgress && !onRect(lastClickX, lastClickY, 587, 469, menu2_3ButtonSize.w, menu2_3ButtonSize.h)) {
+			if ((id <= levelProgress || (playingLevelpack && splitReplayLevels.has(id))) &&
+				!onRect(lastClickX, lastClickY, 587, 469, menu2_3ButtonSize.w, menu2_3ButtonSize.h)) {
 				playLevel(id);
 				whiteAlpha = 100;
 			}
@@ -3243,7 +3233,7 @@ function drawLevelMap() {
 		if (i >= levelCount) color = 1;
 		else if (gotCoin[i]) color = 4;
 		else if (levelProgress == i) color = 2;
-		else if (levelProgress > i) color = 3;
+		else if (levelProgress > i || (playingLevelpack && splitReplayLevels.has(i))) color = 3;
 		// else if (i > 99 && i < bonusProgress + 100) {
 		// 	if (!bonusesCleared[i - 100]) color = 2;
 		// 	else color = 3;
@@ -3367,7 +3357,7 @@ function fitString(context, str, maxWidth) {
 function playLevel(i) {
 	replaySplitCharacter = null;
 	if (i == levelProgress) playMode = 0;
-	else if (i < levelProgress) playMode = 1;
+	else playMode = 1;
 	currentLevel = i;
 	wipeTimer = 30;
 	menuScreen = 3;
@@ -3383,6 +3373,7 @@ function resetLevel() {
 	locations.fill(undefined);
 	HPRCBubbleFrame = 0;
 	tileDepths = [[], [], [], []];
+	let branchControl = -1;
 	if (playMode == 2) {
 		charCount = myLevelChars[1].length;
 		levelWidth = myLevel[1][0].length;
@@ -3500,7 +3491,13 @@ function resetLevel() {
 
 		currentLevelDisplayName = myLevelInfo.name;
 	} else {
-		charCount = startLocations[currentLevel].length;
+		const originalEntities = startLocations[currentLevel];
+		const entryCharacter = playMode === 0 ? splitEntryCharacter : replaySplitCharacter;
+		const soloSpawn = playingLevelpack && entryCharacter !== null ? findSplitSpawn(currentLevel, entryCharacter) : undefined;
+		// Keep the authored level intact and omit the other playable and rescuable characters in this run.
+		const entities = soloSpawn ? originalEntities.filter(entity => entity === soloSpawn || entity[5] < 9) : originalEntities;
+		if (soloSpawn) branchControl = entities.indexOf(soloSpawn);
+		charCount = entities.length;
 		levelWidth = levels[currentLevel][0].length;
 		levelHeight = levels[currentLevel].length;
 
@@ -3511,14 +3508,14 @@ function resetLevel() {
 		charCount2 = 0;
 		HPRC1 = HPRC2 = 1000000;
 		for (let i = 0; i < charCount; i++) {
-			let id = startLocations[currentLevel][i][0];
+			const [id, x, xFraction, y, yFraction, state, motion] = entities[i];
 			char[i] = new Character(
 				id,
-				startLocations[currentLevel][i][1] * 30 + (startLocations[currentLevel][i][2] * 30) / 100,
-				startLocations[currentLevel][i][3] * 30 + (startLocations[currentLevel][i][4] * 30) / 100,
+				x * 30 + (xFraction * 30) / 100,
+				y * 30 + (yFraction * 30) / 100,
 				70 + i * 40,
 				400 - i * 30,
-				startLocations[currentLevel][i][5],
+				state,
 				charD[id][0],
 				charD[id][1],
 				charD[id][2],
@@ -3543,14 +3540,23 @@ function resetLevel() {
 			if (id == 36) HPRC1 = i;
 			if (id == 35) HPRC2 = i;
 			if (char[i].charState == 3 || char[i].charState == 4) {
-				char[i].speed = startLocations[currentLevel][i][6][0] * 10 + startLocations[currentLevel][i][6][1];
-				char[i].motionString = startLocations[currentLevel][i][6];
+				char[i].speed = motion[0] * 10 + motion[1];
+				char[i].motionString = motion;
 			}
 		}
 
 		cLevelDialogueChar = dialogueChar[currentLevel];
 		cLevelDialogueFace = dialogueFace[currentLevel];
 		cLevelDialogueText = dialogueText[currentLevel];
+		if (soloSpawn) {
+			const speakers = originalEntities.map(entity => entities.indexOf(entity));
+			const keptLines = cLevelDialogueChar
+				.map((speaker, line) => ({speaker: speakers[speaker] ?? speaker, line}))
+				.filter(({speaker}) => speaker >= 0);
+			cLevelDialogueChar = keptLines.map(({speaker}) => speaker);
+			cLevelDialogueFace = keptLines.map(({line}) => cLevelDialogueFace[line]);
+			cLevelDialogueText = keptLines.map(({line}) => cLevelDialogueText[line]);
+		}
 
 		if (currentLevel > 99) {
 			currentLevelDisplayName =
@@ -3561,11 +3567,6 @@ function resetLevel() {
 	}
 	charDepths = new Array((charCount + 1) * 2).fill(-1);
 	for (let i = 0; i < charCount; i++) charDepths[i * 2] = Math.floor(charCount - i - 1);
-	// Start a branch with the selected character while keeping the authored cast and entity indices.
-	const entryCharacter = playMode === 0 ? splitEntryCharacter : replaySplitCharacter;
-	const branchControl = playingLevelpack && entryCharacter !== null
-		? char.findIndex(entity => entity.id === entryCharacter && entity.charState === 10)
-		: -1;
 	control = Math.max(branchControl, 0);
 	swapDepths(control, charCount * 2);
 	charDepth = levelWidth * levelHeight + charCount * 2;
@@ -4856,7 +4857,7 @@ function onlyConveyorsUnder(i) {
 
 function startCutScene() {
 	if (cutScene == 0) {
-		if (toSeeCS) {
+		if (toSeeCS && cLevelDialogueChar.length > 0) {
 			cutScene = 1;
 			cutSceneLine = 0;
 			for (let i = 0; i < char.length; i++) {
@@ -7849,7 +7850,7 @@ function handlePaste(e) {
 }
 
 function setup() {
-	setupSplitDoorDialogs();
+	setupSplitDoorSettings();
 	osc1 = document.createElement('canvas');
 	osc1.width = cwidth;
 	osc1.height = cheight;
@@ -7997,12 +7998,15 @@ function draw() {
 						// bonusProgress = Math.floor(coins * 0.33);
 					}
 					timer += getTimer() - levelTimer2;
+					if (pendingSplitRoute) splitReplayLevels.add(currentLevel);
 					if (playMode == 0) {
-						splitEntryCharacter = pendingSplitRoute?.character ?? null;
+						const soloCharacter = pendingSplitRoute?.character ?? splitEntryCharacter;
 						currentLevel = pendingSplitRoute?.level ?? currentLevel + 1;
-						if (!quirksMode) toSeeCS = true; // This line was absent in the original source, but without it dialogue doesn't play after level 1 when on a normal playthrough.
+						const routeEnded = soloCharacter !== null && !findSplitSpawn(currentLevel, soloCharacter);
+						splitEntryCharacter = routeEnded ? null : soloCharacter;
+						if (!quirksMode || pendingSplitRoute) toSeeCS = true;
 						levelProgress = currentLevel;
-						if (currentLevel < levelCount) resetLevel();
+						if (currentLevel < levelCount && !routeEnded) resetLevel();
 						else exitLevel();
 					} else if (pendingSplitRoute) {
 						replaySplitCharacter = pendingSplitRoute.character;
