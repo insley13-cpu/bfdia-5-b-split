@@ -2548,16 +2548,15 @@ function menuLevelpackCreatorBack() {
 }
 
 function menuLevelpackAddScreenBack() {
-	menuScreen = 11;
-	levelpackCreatorRemovingLevels = false;
-	levelpackAddScreen = false;
+	openMyLevelpack(lcCurrentSavedLevelpack, levelpackCreatorPage);
 }
 
-function openMyLevelpack(id) {
+function openMyLevelpack(id, page = 0) {
 	menuScreen = 11;
+	levelpackAddScreen = false;
 	levelpackCreatorRemovingLevels = false;
 	lcCurrentSavedLevelpack = id;
-	setLevelpackCreatorPage(0);
+	setLevelpackCreatorPage(page);
 	myLevelsTextBoxes();
 }
 
@@ -2569,9 +2568,10 @@ function openAddLevelsToLevelpackScreen() {
 }
 
 function addLevelToLevelpack(id) {
-	lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels.push(id);
+	const packLevels = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels;
+	packLevels.push(id);
 	saveMyLevelpacks();
-	openMyLevelpack(lcCurrentSavedLevelpack);
+	openMyLevelpack(lcCurrentSavedLevelpack, Math.floor((packLevels.length - 1) / 8));
 }
 
 function gotoExploreLevelPage(locOnPage) {
@@ -7405,29 +7405,25 @@ function setExplorePage(page) {
 }
 
 function setMyLevelsPage(page) {
-	myLevelsPage = page;
-	let keys = Object.keys(myLevelsTab==0?lcSavedLevels:lcSavedLevelpacks);
-	console.log(myLevelsPage);
-	let offset = myLevelsPage*8;
-	myLevelsPageCount = Math.ceil(keys.length / 8.0);
-	if (myLevelsPage > myLevelsPageCount) myLevelsPage = myLevelsPageCount - 1;
+	const keys = Object.keys(myLevelsTab === 0 ? lcSavedLevels : lcSavedLevelpacks);
+	myLevelsPageCount = Math.max(1, Math.ceil(keys.length / 8));
+	myLevelsPage = Math.max(0, Math.min(page, myLevelsPageCount - 1));
+	const offset = myLevelsPage * 8;
 	explorePageLevels = [];
 	for (let i = 0; i + offset < keys.length && i < 8; i++) {
 		let key = keys[i + offset];
 		explorePageLevels.push(myLevelsTab===0?lcSavedLevels[key]:lcSavedLevelpacks[key]);
 	}
-	console.log(explorePageLevels);
 	truncateLevelTitles(explorePageLevels, 0);
 	if (myLevelsTab === 0) setExploreThumbs();
 }
 
 function setLevelpackCreatorPage(page) {
-	levelpackCreatorPage = page;
-	let thisLevelpackLevels = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels;
-	let offset = levelpackCreatorPage*8;
-	levelpackCreatorPageCount = Math.ceil(thisLevelpackLevels.length / 8.0);
+	const thisLevelpackLevels = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels;
+	levelpackCreatorPageCount = Math.max(1, Math.ceil(thisLevelpackLevels.length / 8));
+	levelpackCreatorPage = Math.max(0, Math.min(page, levelpackCreatorPageCount - 1));
+	const offset = levelpackCreatorPage * 8;
 	explorePageLevels = [];
-	if (levelpackCreatorPage >= levelpackCreatorPageCount) levelpackCreatorPage = levelpackCreatorPageCount - 1;
 	for (let i = 0; i + offset < thisLevelpackLevels.length && i < 8; i++) {
 		explorePageLevels.push(lcSavedLevels['l' + thisLevelpackLevels[i + offset]]);
 	}
@@ -10621,6 +10617,10 @@ function draw() {
 				ctx.textBaseline = 'bottom';
 				ctx.fillStyle = '#ffffff';
 				ctx.fillText('Select a level to add', 28, 55);
+				if (explorePageLevels.length === 0) {
+					ctx.font = '22px Helvetica';
+					ctx.fillText('Save a level in Level Creator, then come back to add it here.', 28, 150);
+				}
 			} else {
 				ctx.font = '26px Helvetica';
 				ctx.textAlign = 'right';
@@ -10664,6 +10664,7 @@ function draw() {
 			// The levels themselves
 			for (let i = 0; i < explorePageLevels.length; i++) {
 				drawExploreLevel(232 * (i % 4) + 28, Math.floor(i / 4) * 182 + 130, i, myLevelsTab, 2);
+				if (menuScreen !== 10) break;
 			}
 
 			// Page number
@@ -10816,17 +10817,18 @@ function draw() {
 			drawSimpleButton('', toggleLevelpackCreatorRemovingLevels, 28, 85, 30, 30, 3, '#ffffff', '#ff0000', '#ff4040', '#ff4040', {alt:'Remove levels'});
 			ctx.drawImage(svgMyLevelsIcons[0], 28, 85, svgMyLevelsIcons[0].width/scaleFactor, svgMyLevelsIcons[0].height/scaleFactor);
 
-			drawSimpleButton('', openAddLevelsToLevelpackScreen, 68, 85, 30, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff', {alt:'Add levels'});
-			ctx.drawImage(svgMyLevelsIcons[1], 68, 85, svgMyLevelsIcons[1].width/scaleFactor, svgMyLevelsIcons[1].height/scaleFactor);
+			ctx.font = '18px Helvetica';
+			drawSimpleButton('Add Level', openAddLevelsToLevelpackScreen, 68, 85, 122, 30, 5,
+				'#ffffff', '#0076be', '#0085d4', '#0063a2');
 
-			if (drawSimpleButton('', copySavedLevelpackString, 108, 85, 30, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff', {alt:'Copy levelpack string'}).hover) copyButton = 2;
-			ctx.drawImage(svgMyLevelsIcons[2], 108, 85, svgMyLevelsIcons[2].width/scaleFactor, svgMyLevelsIcons[2].height/scaleFactor);
+			if (drawSimpleButton('', copySavedLevelpackString, 200, 85, 30, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff', {alt:'Copy levelpack string'}).hover) copyButton = 2;
+			ctx.drawImage(svgMyLevelsIcons[2], 200, 85, svgMyLevelsIcons[2].width/scaleFactor, svgMyLevelsIcons[2].height/scaleFactor);
 
-			drawSimpleButton('', playSavedLevelpack, 148, 85, 30, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff', {alt:'Play levelpack'});
-			ctx.drawImage(svgMyLevelsIcons[4], 148, 85, svgMyLevelsIcons[4].width/scaleFactor, svgMyLevelsIcons[4].height/scaleFactor);
+			drawSimpleButton('', playSavedLevelpack, 240, 85, 30, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff', {alt:'Play levelpack'});
+			ctx.drawImage(svgMyLevelsIcons[4], 240, 85, svgMyLevelsIcons[4].width/scaleFactor, svgMyLevelsIcons[4].height/scaleFactor);
 
 			ctx.font = '23px Helvetica';
-			drawSimpleButton('Share to Explore', sharePackToExplore, 188, 85, 200, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff', {alt:'Share levelpack to exlore'});
+			drawSimpleButton('Share to Explore', sharePackToExplore, 280, 85, 200, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff');
 			// ctx.drawImage(svgMyLevelsIcons[3], 188, 85);
 
 			if (levelpackCreatorRemovingLevels) {
