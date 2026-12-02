@@ -71,6 +71,8 @@ let pendingSplitRoute;
 let splitEntryCharacter = null;
 let replaySplitCharacter = null;
 let splitSettingsDialog;
+let restartLevelDialog;
+let restartRunProgress = null;
 let splitReplayLevels = new Set();
 let bgs = new Array(levelCount);
 let levelStart = 0;
@@ -140,6 +142,7 @@ function clearVars() {
 	gotCoin = new Array(levelCount).fill(false);
 }
 function saveGame() {
+	if (restartRunProgress) return;
 	if (playingLevelpack) {
 		if (levelpackType === 1) return;
 		levelpackProgress[exploreLevelPageLevel.id].levelProgress = levelProgress;
@@ -2794,6 +2797,10 @@ function setQual() {
 }
 
 function exitLevel() {
+	if (restartRunProgress) {
+		({levelProgress, splitEntryCharacter, splitReplayLevels, gotCoin, deathCount, coins, timer} = restartRunProgress);
+		restartRunProgress = null;
+	}
 	menuScreen = 2;
 }
 
@@ -2803,15 +2810,44 @@ function playGame() {
 	musicSound.loop = true;
 }
 
-function splitDialogOpen() {
-	return splitSettingsDialog?.open;
+function gameDialogOpen() {
+	return splitSettingsDialog?.open || restartLevelDialog?.open;
 }
 
-function showSplitDialog(dialog) {
+function showGameDialog(dialog) {
 	_keysDown.fill(false);
 	mouseIsDown = pmouseIsDown = false;
 	touchCount = 0;
 	dialog.showModal();
+}
+
+function openRestartLevelPicker() {
+	const select = restartLevelDialog.querySelector('select');
+	select.replaceChildren(...levelName.map((name, i) => new Option((i + 1) + '. ' + name, i)));
+	select.value = currentLevel;
+	showGameDialog(restartLevelDialog);
+}
+
+function setupRestartLevelPicker() {
+	restartLevelDialog = document.getElementById('restart-level');
+	const form = restartLevelDialog.querySelector('form');
+	form.addEventListener('submit', event => {
+		if (event.submitter?.value !== 'restart') return;
+		event.preventDefault();
+
+		const level = Number(form.elements.level.value);
+		const entryCharacter = playMode === 0 ? splitEntryCharacter : replaySplitCharacter;
+		if (!restartRunProgress) {
+			restartRunProgress = {levelProgress, splitEntryCharacter, splitReplayLevels, gotCoin, deathCount, coins, timer};
+			splitReplayLevels = new Set();
+		}
+		splitEntryCharacter = level === currentLevel ? entryCharacter : null;
+		levelProgress = level;
+		gotCoin = new Array(levelCount).fill(false);
+		deathCount = coins = timer = 0;
+		restartLevelDialog.close();
+		playLevel(level);
+	});
 }
 
 function setupSplitDoorSettings() {
@@ -2878,7 +2914,7 @@ function openSplitDoorSettings() {
 	form.querySelector('[role="alert"]').textContent = '';
 	editingTextBox = false;
 	deselectAllTextBoxes();
-	showSplitDialog(splitSettingsDialog);
+	showGameDialog(splitSettingsDialog);
 }
 
 function findSplitSpawn(level, character) {
@@ -3250,7 +3286,13 @@ function drawLevelButtons() {
 	ctx.textAlign = 'left';
 	ctx.textBaseline = 'top';
 	ctx.font = 'bold 32px Helvetica';
-	ctx.fillText(currentLevelDisplayName, 12.85, 495.45);
+	const showRestartPicker = menuScreen === 3 && playMode < 2 && !pendingSplitRoute;
+	ctx.fillText(fitString(ctx, currentLevelDisplayName, showRestartPicker ? 620 : 812), 12.85, 495.45);
+	if (showRestartPicker) {
+		ctx.font = 'bold 16px Helvetica';
+		drawSimpleButton('Restart from Level', openRestartLevelPicker, 650, 487, 173, 37, 9,
+			'#ffffff', '#513477', '#6a4596', '#40305b');
+	}
 	if (!pendingSplitRoute) {
 		drawMenu2_3Button(0, 837.5, 486.95, playMode == 3 ? exitExploreLevel : playMode == 2 ? exitTestLevel : menu3Menu);
 	}
@@ -7515,7 +7557,7 @@ function createNewLevelpack() {
 }
 
 function touchstart(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	event.preventDefault();
 	touchCount++;
 	mousemove(event.changedTouches[0]);
@@ -7523,33 +7565,33 @@ function touchstart(event) {
 }
 
 function touchend(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	event.preventDefault();
 	touchCount--;
 	if (touchCount == 0) mouseup(event);
 }
 
 function touchcancel(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	event.preventDefault();
 	touchCount--;
 	if (touchCount == 0) mouseIsDown = false;
 }
 
 function touchmove(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	event.preventDefault();
 	mousemove(event.changedTouches[0]);
 }
 
 function mousemove(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	_xmouse = event.pageX*addedZoom - canvasReal.getBoundingClientRect().left;
 	_ymouse = event.pageY*addedZoom - canvasReal.getBoundingClientRect().top;
 }
 
 function mousedown(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	mouseIsDown = true;
 	lastClickX = _xmouse;
 	lastClickY = _ymouse;
@@ -7740,7 +7782,7 @@ function mousedown(event) {
 }
 
 function mouseup(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	mouseIsDown = false;
 
 	// Makes copying possible on Safari.
@@ -7775,7 +7817,7 @@ function mouseup(event) {
 }
 
 function keydown(event) {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	_keysDown[event.keyCode || event.charCode] = true;
 
 	if (editingTextBox && event.key) {
@@ -7851,6 +7893,7 @@ function handlePaste(e) {
 
 function setup() {
 	setupSplitDoorSettings();
+	setupRestartLevelPicker();
 	osc1 = document.createElement('canvas');
 	osc1.width = cwidth;
 	osc1.height = cheight;
@@ -7940,7 +7983,7 @@ function setup() {
 }
 
 function draw() {
-	if (splitDialogOpen()) return;
+	if (gameDialogOpen()) return;
 	let charDropdownY;
 	let x;
 	let y;
@@ -7991,6 +8034,7 @@ function draw() {
 					if (!quirksMode) timer += getTimer() - levelTimer2;
 					resetLevel();
 				} else if (pendingSplitRoute || charsAtEnd >= charCount2) {
+					const wasRestartRun = restartRunProgress !== null;
 					// beat the level!
 					if (playMode != 2 && gotThisCoin && !gotCoin[currentLevel]) {
 						gotCoin[currentLevel] = true;
@@ -8025,7 +8069,7 @@ function draw() {
 							// }
 						}
 					}
-					saveGame();
+					if (!wasRestartRun) saveGame();
 				}
 			}
 

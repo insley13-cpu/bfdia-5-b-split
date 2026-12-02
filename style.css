@@ -63,7 +63,7 @@ p{
 	image-rendering: crisp-edges;
 	-ms-interpolation-mode: nearest-neighbor;
 }
-.split-dialog {
+.game-dialog {
 	box-sizing: border-box;
 	width: min(460px, calc(100vw - 32px));
 	margin: auto;
@@ -74,23 +74,23 @@ p{
 	color: #fff;
 }
 
-.split-dialog::backdrop {
+.game-dialog::backdrop {
 	background: #0009;
 }
 
-.split-dialog h2,
-.split-dialog p,
-.split-dialog label {
+.game-dialog h2,
+.game-dialog p,
+.game-dialog label {
 	color: inherit;
 }
 
-.split-dialog p {
+.game-dialog p {
 	margin: 10px 0 16px;
 	line-height: 1.4;
 }
 
 .split-route,
-.split-actions {
+.dialog-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 12px;
@@ -98,19 +98,19 @@ p{
 }
 
 .split-route label,
-.split-actions button {
+.dialog-actions button {
 	flex: 1;
 	min-width: 125px;
 }
 
-.split-dialog label,
-.split-dialog input,
-.split-dialog select {
+.game-dialog label,
+.game-dialog input,
+.game-dialog select {
 	text-align: left;
 }
 
-.split-dialog input,
-.split-dialog select {
+.game-dialog input,
+.game-dialog select {
 	box-sizing: border-box;
 	width: 100%;
 	margin-top: 4px;
@@ -118,7 +118,7 @@ p{
 	color: #1b1224;
 }
 
-.split-dialog button {
+.game-dialog button {
 	padding: 10px 12px;
 	border: 1px solid #c9a5eb;
 	border-radius: 6px;
@@ -128,21 +128,21 @@ p{
 	font-size: 1rem;
 }
 
-.split-dialog button:hover {
+.game-dialog button:hover {
 	background: #764ba2;
 }
 
-.split-dialog button:focus-visible,
-.split-dialog input:focus-visible,
-.split-dialog select:focus-visible {
+.game-dialog button:focus-visible,
+.game-dialog input:focus-visible,
+.game-dialog select:focus-visible {
 	outline: 2px solid #e7c9ff;
 	outline-offset: 3px;
 }
 
-.split-dialog [role="alert"] {
+.game-dialog [role="alert"] {
 	color: #ffd0d9;
 }
 
-.split-dialog [role="alert"]:empty {
+.game-dialog [role="alert"]:empty {
 	display: none;
 }

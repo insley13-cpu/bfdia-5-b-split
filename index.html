@@ -13,15 +13,15 @@
 	<meta name="theme-color" content="#c92b20">
 	<meta name="twitter:card" content="summary_large_image">
 	<link rel="shortcut icon" type="image/x-icon" href="./visuals/blocks/b0001.svg" />
-	<link rel="stylesheet" href="style.css?v=split-door-4" type="text/css"/>
-	<script type="text/javascript" src="5b.js?v=split-door-4"></script>
+	<link rel="stylesheet" href="style.css?v=restart-level-1" type="text/css"/>
+	<script type="text/javascript" src="5b.js?v=restart-level-1"></script>
 </head>
 <body style="overflow:hidden;">
 <div id="center">
 	<div id="hide-contenteditable"><canvas width="960" height="540" id="cnv" contenteditable="false"></canvas></div>
 	<p class="bottomtext">An HTML5 port of Cary Huang's <a href="https://bfdi.tv/5b/">BFDIA 5b</a>. Explore is powered by <a href="https://5beam.zelo.dev/">Zelo101's 5beam</a>.</p>
 </div>
-<dialog id="split-settings" class="split-dialog" aria-labelledby="split-settings-title">
+<dialog id="split-settings" class="game-dialog" aria-labelledby="split-settings-title">
 	<h2 id="split-settings-title">Split Door Destinations</h2>
 	<p>Assign each character a different destination in the level pack. Whoever enters the door first goes to their destination alone. Place each character as playable in their own destination.</p>
 	<form>
@@ -35,9 +35,20 @@
 		</div>
 		<datalist id="split-level-names"></datalist>
 		<p role="alert"></p>
-		<div class="split-actions">
+		<div class="dialog-actions">
 			<button type="button" data-cancel>Cancel</button>
 			<button type="submit">Save Destinations</button>
+		</div>
+	</form>
+</dialog>
+<dialog id="restart-level" class="game-dialog" aria-labelledby="restart-level-title">
+	<h2 id="restart-level-title">Restart from Level</h2>
+	<p>Start a fresh run from any level in this game or pack. Your saved progress stays intact.</p>
+	<form method="dialog">
+		<label>Level <select name="level" required autofocus></select></label>
+		<div class="dialog-actions">
+			<button value="cancel" formnovalidate>Cancel</button>
+			<button value="restart">Restart</button>
 		</div>
 	</form>
 </dialog>
