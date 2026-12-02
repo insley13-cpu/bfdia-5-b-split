@@ -75,6 +75,7 @@ let restartLevelDialog;
 let restartRunProgress = null;
 let splitReplayLevels = new Set();
 let activeSplitPath = null;
+let splitPathProgress = {};
 let bgs = new Array(levelCount);
 let levelStart = 0;
 let levelWidth = 0;
@@ -137,6 +138,7 @@ const difficultyMap = [
 
 function clearVars() {
 	activeSplitPath = null;
+	splitPathProgress = {};
 	splitEntryCharacter = null;
 	splitReplayLevels.clear();
 	deathCount = timer = coins = bonusProgress = levelProgress = 0;
@@ -151,6 +153,7 @@ function saveGame() {
 		levelpackProgress[exploreLevelPageLevel.id].coins = gotCoin;
 		levelpackProgress[exploreLevelPageLevel.id].splitEntryCharacter = splitEntryCharacter;
 		levelpackProgress[exploreLevelPageLevel.id].splitPath = activeSplitPath;
+		levelpackProgress[exploreLevelPageLevel.id].splitPathProgress = splitPathProgress;
 		levelpackProgress[exploreLevelPageLevel.id].splitReplayLevels = [...splitReplayLevels];
 		levelpackProgress[exploreLevelPageLevel.id].deaths = deathCount;
 		levelpackProgress[exploreLevelPageLevel.id].timer = timer;
@@ -2640,6 +2643,15 @@ function playExploreLevel(continueGame=false) {
 					}
 				}
 			}
+			const savedPathProgress = levelpackProgress[exploreLevelPageLevel.id].splitPathProgress;
+			splitPathProgress = {...savedPathProgress};
+			if (!savedPathProgress && activeSplitPath) {
+				if (activeSplitPath.character === splitEntryCharacter) {
+					recordSplitLevelReached(levelProgress);
+				} else if (splitEntryCharacter === null && levelProgress === activeSplitPath.end) {
+					recordSplitLevelReached(levelProgress - 1);
+				}
+			}
 			gotCoin = levelpackProgress[exploreLevelPageLevel.id].coins;
 			coins = 0;
 			levelpackProgress[exploreLevelPageLevel.id].coins.forEach(e => {
@@ -2814,7 +2826,7 @@ function setQual() {
 
 function exitLevel() {
 	if (restartRunProgress) {
-		({levelProgress, splitEntryCharacter, splitReplayLevels, activeSplitPath, gotCoin, deathCount, coins, timer} = restartRunProgress);
+		({levelProgress, splitEntryCharacter, splitReplayLevels, activeSplitPath, splitPathProgress, gotCoin, deathCount, coins, timer} = restartRunProgress);
 		restartRunProgress = null;
 	}
 	menuScreen = 2;
@@ -2839,10 +2851,9 @@ function showGameDialog(dialog) {
 
 function openRestartLevelPicker() {
 	const select = restartLevelDialog.querySelector('select');
-	const path = isOnSplitPath(currentLevel) ? activeSplitPath : null;
 	select.replaceChildren(...levelName.flatMap((name, i) =>
-		!path || isOnSplitPath(i, path) ? [new Option((i + 1) + '. ' + name, i)] : []));
-	select.value = currentLevel;
+		canSelectLevel(i) ? [new Option((i + 1) + '. ' + name, i)] : []));
+	select.value = canSelectLevel(currentLevel) ? currentLevel : select.options[select.length - 1]?.value;
 	showGameDialog(restartLevelDialog);
 }
 
@@ -2854,13 +2865,12 @@ function setupRestartLevelPicker() {
 		event.preventDefault();
 
 		const level = Number(form.elements.level.value);
-		const entryCharacter = playMode === 0 ? splitEntryCharacter : replaySplitCharacter;
-		if (!restartRunProgress) {
-			restartRunProgress = {levelProgress, splitEntryCharacter, splitReplayLevels, activeSplitPath, gotCoin, deathCount, coins, timer};
-			splitReplayLevels = new Set();
-		}
-		if (!isOnSplitPath(currentLevel)) activeSplitPath = null;
-		splitEntryCharacter = activeSplitPath?.character ?? (level === currentLevel ? entryCharacter : null);
+		if (menuScreen !== 2 || !canSelectLevel(level)) return;
+		restartRunProgress = {levelProgress, splitEntryCharacter, splitReplayLevels, activeSplitPath, splitPathProgress,
+			gotCoin, deathCount, coins, timer};
+		splitReplayLevels = new Set(splitReplayLevels);
+		splitPathProgress = {...splitPathProgress};
+		splitEntryCharacter = activeSplitPath?.character ?? (level === levelProgress ? splitEntryCharacter : null);
 		levelProgress = level;
 		gotCoin = new Array(levelCount).fill(false);
 		deathCount = coins = timer = 0;
@@ -2960,8 +2970,28 @@ function isOnSplitPath(level, path = activeSplitPath) {
 	return !!path && level >= path.start && level < path.end;
 }
 
-function onSplitMapReplay(x, y) {
-	return playingLevelpack && activeSplitPath && onRect(x, y, 36, 469, 160, 37);
+function splitPathProgressKey(path) {
+	return path.source + ':' + path.character;
+}
+
+function recordSplitLevelReached(level) {
+	if (!isOnSplitPath(level)) return;
+	const key = splitPathProgressKey(activeSplitPath);
+	splitPathProgress[key] = Math.max(level, splitPathProgress[key] ?? activeSplitPath.start);
+}
+
+function canSelectLevel(level) {
+	if (!Number.isInteger(level) || level < 0 || level >= levelCount) return false;
+	if (playingLevelpack && activeSplitPath) {
+		const reached = splitPathProgress[splitPathProgressKey(activeSplitPath)] ?? activeSplitPath.start;
+		return isOnSplitPath(level) && level <= reached;
+	}
+	return level <= levelProgress || (playingLevelpack && splitReplayLevels.has(level));
+}
+
+function onLevelMapAction(x, y) {
+	return onRect(x, y, 212, 469, 183, 37) ||
+		(playingLevelpack && activeSplitPath && onRect(x, y, 36, 469, 160, 37));
 }
 
 function updateSplitDoor() {
@@ -3096,7 +3126,7 @@ function drawLevelButton(text, x, y, id, color) {
 	if (color > 1) {
 		if (
 			onRect(_xmouse, _ymouse + cameraY, x, y, levelButtonSize.w, levelButtonSize.h) &&
-			(_xmouse < 587 || _ymouse < 469) && !onSplitMapReplay(_xmouse, _ymouse)
+			(_xmouse < 587 || _ymouse < 469) && !onLevelMapAction(_xmouse, _ymouse)
 		) {
 			onButton = true;
 			if (mouseIsDown) {
@@ -3112,9 +3142,9 @@ function drawLevelButton(text, x, y, id, color) {
 		}
 		if (!mouseIsDown && levelButtonClicked === id) {
 			levelButtonClicked = -1;
-			if ((id <= levelProgress || (playingLevelpack && (splitReplayLevels.has(id) || isOnSplitPath(id)))) &&
+			if (canSelectLevel(id) &&
 				!onRect(lastClickX, lastClickY, 587, 469, menu2_3ButtonSize.w, menu2_3ButtonSize.h) &&
-				!onSplitMapReplay(lastClickX, lastClickY)) {
+				!onLevelMapAction(lastClickX, lastClickY)) {
 				playLevel(id);
 				whiteAlpha = 100;
 			}
@@ -3252,10 +3282,14 @@ function drawLevelMapBorder() {
 	drawMenu2_3Button(3, 587, 469, setQual);
 	drawMenu2_3Button(2, 705, 469, toggleSound);
 	drawMenu2_3Button(1, 823, 469, menu2Back);
-	if (menuScreen === 2 && playingLevelpack && activeSplitPath) {
+	if (menuScreen === 2) {
 		ctx.font = 'bold 16px Helvetica';
-		drawSimpleButton('Replay Split', () => playLevel(activeSplitPath.source, true), 36, 469, 160, 37, 9,
+		drawSimpleButton('Restart from Level', openRestartLevelPicker, 212, 469, 183, 37, 9,
 			'#ffffff', '#513477', '#6a4596', '#40305b');
+		if (playingLevelpack && activeSplitPath) {
+			drawSimpleButton('Replay Split', () => playLevel(activeSplitPath.source, true), 36, 469, 160, 37, 9,
+				'#ffffff', '#513477', '#6a4596', '#40305b');
+		}
 	}
 	//setQual
 }
@@ -3320,10 +3354,10 @@ function drawLevelMap() {
 		let j = path ? i - path.start : i;
 		if (!playingLevelpack && j >= 100) j += 19;
 		let color = 1;
-		if (i >= levelCount) color = 1;
-		else if (gotCoin[i]) color = 4;
-		else if (levelProgress == i) color = 2;
-		else if (path || levelProgress > i || (playingLevelpack && splitReplayLevels.has(i))) color = 3;
+		if (canSelectLevel(i)) {
+			if (gotCoin[i]) color = 4;
+			else color = levelProgress === i ? 2 : 3;
+		}
 		// else if (i > 99 && i < bonusProgress + 100) {
 		// 	if (!bonusesCleared[i - 100]) color = 2;
 		// 	else color = 3;
@@ -3340,15 +3374,14 @@ function drawLevelButtons() {
 	ctx.textAlign = 'left';
 	ctx.textBaseline = 'top';
 	ctx.font = 'bold 32px Helvetica';
-	const showRestartPicker = menuScreen === 3 && playMode < 2 && !pendingSplitRoute;
-	ctx.fillText(fitString(ctx, currentLevelDisplayName, showRestartPicker ? 620 : 812), 12.85, 495.45);
-	if (showRestartPicker) {
+	const showLevelSelect = menuScreen === 3 && playMode < 2 && !pendingSplitRoute;
+	ctx.fillText(fitString(ctx, currentLevelDisplayName, showLevelSelect ? 780 : 812), 12.85, 495.45);
+	if (showLevelSelect) {
 		ctx.font = 'bold 16px Helvetica';
-		drawSimpleButton('Restart from Level', openRestartLevelPicker, 650, 487, 173, 37, 9,
+		drawSimpleButton('Level Select', menu3Menu, 809, 487, 133, 37, 9,
 			'#ffffff', '#513477', '#6a4596', '#40305b');
-	}
-	if (!pendingSplitRoute) {
-		drawMenu2_3Button(0, 837.5, 486.95, playMode == 3 ? exitExploreLevel : playMode == 2 ? exitTestLevel : menu3Menu);
+	} else if (menuScreen === 3 && playMode >= 2) {
+		drawMenu2_3Button(0, 837.5, 486.95, playMode === 3 ? exitExploreLevel : exitTestLevel);
 	}
 	if (splitDoorMessage) {
 		ctx.font = 'bold 18px Helvetica';
@@ -3463,6 +3496,7 @@ function playLevel(i, replaySplit = false) {
 }
 
 function resetLevel() {
+	if (playingLevelpack && playMode < 2) recordSplitLevelReached(currentLevel);
 	pendingSplitRoute = null;
 	splitDoorPosition = null;
 	splitDoorMessage = '';
@@ -8061,11 +8095,13 @@ function draw() {
 
 		case 2:
 			drawLevelMap();
-			if (_xmouse < 587 || _ymouse < 469) {
+			if ((_xmouse < 587 || _ymouse < 469) && !onLevelMapAction(_xmouse, _ymouse)) {
+				const visibleCount = activeSplitPath ? activeSplitPath.end - activeSplitPath.start : levelCount;
+				const limit = playingLevelpack ? Math.max(0, 160 + Math.ceil(visibleCount / 8) * 50 - 465) : 1080;
 				if (_ymouse <= 180) {
-					cameraY = Math.min(Math.max(cameraY - (180 - _ymouse) * 0.1, 0), 1080);
+					cameraY = Math.min(Math.max(cameraY - (180 - _ymouse) * 0.1, 0), limit);
 				} else if (_ymouse >= 360) {
-					cameraY = Math.min(Math.max(cameraY + (_ymouse - 360) * 0.1, ), 1080);
+					cameraY = Math.min(cameraY + (_ymouse - 360) * 0.1, limit);
 				}
 			}
 			break;
