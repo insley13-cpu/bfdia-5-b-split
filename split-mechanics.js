@@ -400,6 +400,8 @@ let davidNormalReference;
 let davidScareReference;
 
 function drawDavid(ctx, david) {
+	const moving = Math.abs(david.vx) > 0.1;
+	if (moving) david.facingRight = david.vx > 0;
 	const angry = !!david.scareEndsAt;
 	const image = angry ? davidScareReference : davidNormalReference;
 	const width = david.w * 2 * (angry ? 2.05 : 1);
@@ -411,14 +413,15 @@ function drawDavid(ctx, david) {
 	const cropY = Math.round(image.height * top);
 	const lowerRows = Math.round(image.height * bottom) - headRows;
 	const headHeight = height * (pivot - top) / (bottom - top);
+	ctx.save();
+	// Both reference poses face left before mirroring.
+	if (david.facingRight) ctx.scale(-1, 1);
 	ctx.drawImage(image, 0, headRows, image.width, lowerRows, -width / 2, -height + headHeight,
 		width, height - headHeight);
 
-	ctx.save();
 	ctx.translate(0, -height + headHeight);
-	const moving = Math.abs(david.vx) > 0.1;
 	const bob = angry ? Math.sin(levelTimer * 0.85) * 0.13 : moving ? Math.sin(levelTimer * 0.32) * 0.12 : 0.035 * Math.sin(levelTimer * 0.17);
-	ctx.rotate(bob + (moving ? Math.sign(david.vx) * 0.07 : 0));
+	ctx.rotate(bob - (moving ? 0.07 : 0));
 	ctx.drawImage(image, 0, cropY, image.width, headRows - cropY, -width / 2, -headHeight, width, headHeight);
 	ctx.restore();
 }
