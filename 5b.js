@@ -3974,6 +3974,10 @@ function drawCharacters(context) {
 				if (isBug(entity) && levelTimer < entity.stunnedUntil) {
 					context.translate(0, -entity.h);
 					context.scale(1, -1);
+				} else if (isBug(entity) && entity.climbWallSide) {
+					context.translate(entity.climbWallSide * (entity.w - entity.h / 2), -entity.h / 2);
+					context.rotate(-entity.climbWallSide * Math.PI / 2);
+					context.translate(0, entity.h / 2);
 				}
 				if (entity.id === DAVID) drawDavid(context, entity);
 				else context.drawImage(svgChars[currCharID], -entity.w, -entity.h, entity.w * 2, entity.h);

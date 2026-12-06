@@ -237,11 +237,18 @@ function updateBugContacts() {
 	}
 }
 
-// Crawl cells are a quarter tile wide. Grounded edges lead sideways; airborne
-// edges lead down or diagonally down. Hazards are deliberately left in the graph.
+// Crawl cells are a quarter tile wide. Bugs can climb solid faces and step onto
+// ledges at the top. Away from surfaces they fall under normal gravity.
 const CRAWL_CELL = TILE_SIZE / 4;
 const BUG_HALF_WIDTH = TILE_SIZE / 4;
 const BUG_HEIGHT = TILE_SIZE / 4;
+
+function crawlWallSide(x, y) {
+	for (const side of [-1, 1]) {
+		if (forOverlappingTiles(x + side * 0.05, y, BUG_HALF_WIDTH, BUG_HEIGHT, solidTile)) return side;
+	}
+	return 0;
+}
 
 function crawlStepOpen(x, y, nextX, nextY) {
 	if (nextX - BUG_HALF_WIDTH < 0 || nextX + BUG_HALF_WIDTH > levelWidth * TILE_SIZE ||
@@ -258,6 +265,8 @@ function crawlStepOpen(x, y, nextX, nextY) {
 	}
 	if (nextY > y && forOverlappingTiles(nextX, nextY, BUG_HALF_WIDTH, nextY - y,
 		tile => blockProperties[tile][1])) return false;
+	if (nextY < y && forOverlappingTiles(nextX, y - BUG_HEIGHT,
+		BUG_HALF_WIDTH, y - nextY, tile => blockProperties[tile][0])) return false;
 	return true;
 }
 
@@ -282,13 +291,21 @@ function findCrawlStep(bug, target) {
 			y > target.y - target.h + CRAWL_CELL / 2 && y - BUG_HEIGHT < target.y) return node.first;
 
 		const supported = !crawlStepOpen(x, y, x, y + CRAWL_CELL);
-		const nextY = supported ? y : y + CRAWL_CELL;
-		for (const direction of supported ? [-1, 1] : [0, -1, 1]) {
+		const edges = [];
+		for (const direction of [-1, 1]) {
 			const nextX = x + direction * CRAWL_CELL;
+			const ontoLedge = !supported && !crawlStepOpen(nextX, y, nextX, y + CRAWL_CELL);
+			edges.push({x: nextX, y: supported || ontoLedge ? y : y + CRAWL_CELL, ontoLedge});
+		}
+		if (!supported) edges.push({x, y: y + CRAWL_CELL});
+		if (crawlWallSide(x, y)) edges.push({x, y: y - CRAWL_CELL});
+
+		for (const edge of edges) {
+			const {x: nextX, y: nextY} = edge;
 			const key = nextX + ',' + nextY;
 			if (seen.has(key) || !crawlStepOpen(x, y, nextX, nextY)) continue;
 			seen.add(key);
-			pending.push({x: nextX, y: nextY, first: node.first ?? {x: nextX, y: nextY}});
+			pending.push({x: nextX, y: nextY, first: node.first ?? edge});
 		}
 	}
 	return best.first;
@@ -307,11 +324,13 @@ function bugSeesCharacter(bug, target) {
 }
 
 function steerBug(bug) {
+	bug.climbWallSide = 0;
 	if (bug.frozen || bug.deathTimer < 30 || levelTimer < bug.stunnedUntil) {
 		if (!ifCarried(char.indexOf(bug))) bug.vx = 0;
 		return;
 	}
-	if (levelTimer >= bug.nextPlanAt || (bug.bugPlan && Math.abs(bug.x - bug.bugPlan.x) < 1)) {
+	if (levelTimer >= bug.nextPlanAt || (bug.bugPlan &&
+		Math.abs(bug.x - bug.bugPlan.x) < 0.01 && Math.abs(bug.y - bug.bugPlan.y) < 0.01)) {
 		let nearest = Infinity;
 		for (const target of char) {
 			if (target.charState !== 10 || isBug(target) || target.deathTimer < 30) continue;
@@ -329,6 +348,18 @@ function steerBug(bug) {
 	const speed = power * 4 * 0.6;
 	const dx = bug.bugPlan ? bug.bugPlan.x - bug.x : 0;
 	bug.vx = Math.sign(dx) * Math.min(Math.abs(dx), speed);
+	if (!bug.bugPlan) return;
+
+	const dy = bug.bugPlan.y - bug.y;
+	if (dy < -0.01 && Math.abs(dx) < 0.01) {
+		bug.climbWallSide = crawlWallSide(bug.x, bug.y);
+		if (bug.climbWallSide) {
+			bug.onob = false;
+			bug.vy = Math.max(dy, -speed);
+		}
+	} else if (bug.bugPlan.ontoLedge && Math.abs(dy) < 0.01) {
+		bug.vy = 0;
+	}
 }
 
 function moveSpecialPlatformRiders() {
@@ -400,29 +431,17 @@ let davidNormalReference;
 let davidScareReference;
 
 function drawDavid(ctx, david) {
-	const moving = Math.abs(david.vx) > 0.1;
-	if (moving) david.facingRight = david.vx > 0;
+	if (Math.abs(david.vx) > 0.1) david.facingRight = david.vx > 0;
 	const angry = !!david.scareEndsAt;
 	const image = angry ? davidScareReference : davidNormalReference;
 	const width = david.w * 2 * (angry ? 2.05 : 1);
-	const height = david.h;
-	const pivot = angry ? 0.55 : 0.54;
-	const top = angry ? 0.01 : 0;
-	const bottom = angry ? 0.96 : 1;
-	const headRows = Math.round(image.height * pivot);
-	const cropY = Math.round(image.height * top);
-	const lowerRows = Math.round(image.height * bottom) - headRows;
-	const headHeight = height * (pivot - top) / (bottom - top);
+	const cropY = angry ? Math.round(image.height * 0.01) : 0;
+	const cropBottom = angry ? Math.round(image.height * 0.96) : image.height;
 	ctx.save();
 	// Both reference poses face left before mirroring.
 	if (david.facingRight) ctx.scale(-1, 1);
-	ctx.drawImage(image, 0, headRows, image.width, lowerRows, -width / 2, -height + headHeight,
-		width, height - headHeight);
-
-	ctx.translate(0, -height + headHeight);
-	const bob = angry ? Math.sin(levelTimer * 0.85) * 0.13 : moving ? Math.sin(levelTimer * 0.32) * 0.12 : 0.035 * Math.sin(levelTimer * 0.17);
-	ctx.rotate(bob - (moving ? 0.07 : 0));
-	ctx.drawImage(image, 0, cropY, image.width, headRows - cropY, -width / 2, -headHeight, width, headHeight);
+	ctx.drawImage(image, 0, cropY, image.width, cropBottom - cropY,
+		-width / 2, -david.h, width, david.h);
 	ctx.restore();
 }
 
