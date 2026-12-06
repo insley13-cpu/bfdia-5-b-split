@@ -710,12 +710,12 @@ const charD = [
 	[26,49,0.2,20,0.75,false,0.6,1,false,10],
 	[44,65,0.8,20,0.75,false,0.8,1,false,10],
 	[16,56,0.25,17,0.76,false,0.8,1,true,10],
-	[15,70,0.65,23,0.8,false,1,1,false,10], // Roboty
-	[0,0,0,0,0,false,1,0,true,10],
-	[0,0,0,0,0,false,1,0,true,10],
-	[0,0,0,0,0,false,1,0,true,10],
-	[0,0,0,0,0,false,1,0,true,10],
-	[0,0,0,0,0,false,1,0,true,10],
+	[22.5,120,9,60,0.8,false,50 / ROBOTY_HEAT_TICKS,1,false,10], // Roboty
+	[15,75,0.26,31,0.8,false,1.7,1,true,10], // David
+	[7.5,7.5,0.32,5,0.8,false,1,1,false,8], // Purple Bug
+	[7.5,7.5,0.32,5,0.8,false,1,1,false,8], // Red Bug
+	[7.5,7.5,0.32,5,0.8,false,1,1,false,8], // Blue Ice Bug
+	[7.5,7.5,0.32,5,0.8,false,1,1,false,8], // White Ice Bug
 	[0,0,0,0,0,false,1,0,true,10],
 	[0,0,0,0,0,false,1,0,true,10],
 	[0,0,0,0,0,false,1,0,true,10],
@@ -1864,11 +1864,18 @@ const charModels = [
 		burstmat: {a:1,b:0,c:0,d:1,tx:0,ty:-34},
 		firemat: {a:0.57,b:0,c:0,d:0.7,tx:0,ty:-35},
 	},
-	{},
-	{},
-	{},
-	{},
-	{},
+	{
+		// David
+		defaultExpr: 0,
+		mouthType: 0,
+		charimgmat: {a:0.4,b:0,c:0,d:0.4,tx:0,ty:0},
+		burstmat: {a:0.8,b:0,c:0,d:1,tx:0,ty:-37},
+		firemat: {a:0.6,b:0,c:0,d:0.8,tx:0,ty:-37},
+	},
+	...Array.from({length: 4}, () => ({
+		charimgmat: {a:1.6,b:0,c:0,d:1.6,tx:0,ty:0},
+		firemat: {a:0.18,b:0,c:0,d:0.18,tx:0,ty:-4}
+	})),
 	{},
 	{},
 	{},
@@ -1993,7 +2000,7 @@ const charModels = [
 		charimgmat: {a:0.1,b:0,c:0,d:0.1,tx:0,ty:0},
 	},
 ];
-const names = ['Ruby','Book','Ice Cube','Match','Pencil','Bubble','Lego Brick','Waffle','Tune','Roboty','','','','','','','','','','','','','','','','','','','','','','','','','','HPRC 1','HPRC 2','Crate','Metal Box','Platform','Spike Ball','Package','Companian Cube','Rusty Apparatuses','Purple Thing','Saw Blade','Spike Ball Jr.','Pillar','Large Platform','Blue Spike Ball','Green Things','Acid Platform','Large Acid Platform','Green Block','Blue Block','Spike Wall'];
+const names = ['Ruby','Book','Ice Cube','Match','Pencil','Bubble','Lego Brick','Waffle','Tune','Roboty','David','Purple Bug','Red Bug','Blue Ice Bug','White Ice Bug','','','','','','','','','','','','','','','','','','','','','HPRC 1','HPRC 2','Crate','Metal Box','Platform','Spike Ball','Package','Companian Cube','Rusty Apparatuses','Purple Thing','Saw Blade','Spike Ball Jr.','Pillar','Large Platform','Blue Spike Ball','Green Things','Acid Platform','Large Acid Platform','Green Block','Blue Block','Spike Wall'];
 let selectedTab = 0;
 let selectedBg = 0;
 const tabNames = ['Level Info', 'Characters / Objects', 'Tiles', 'Background', 'Dialogue', 'Options'];
@@ -2365,11 +2372,36 @@ async function loadingScreen() {
 			const sprite = document.createElement('canvas');
 			const height = charD[i][1];
 			sprite.height = height * scaleFactor;
-			sprite.width = Math.round(sprite.height * 103 / 233);
-			sprite.getContext('2d').drawImage(image, 112, 0, 103, 233, 0, 0, sprite.width, sprite.height);
+			sprite.width = 45 * scaleFactor;
+			const shoulderY = (height - ROBOTY_PLATFORM_HEIGHT) * scaleFactor;
+			const context = sprite.getContext('2d');
+			const neckWidth = ROBOTY_NECK_HALF_WIDTH * 2 * scaleFactor;
+			context.drawImage(image, 118, 0, 91, 94, (sprite.width - neckWidth) / 2, 0, neckWidth, shoulderY);
+			context.drawImage(image, 112, 94, 103, 139, 0, shoulderY, sprite.width, sprite.height - shoulderY);
 			const width = sprite.width / scaleFactor;
 			svgChars[i] = sprite;
 			svgCharsVB[i] = [-width / 2, -height, width, height];
+		} else if (i === DAVID) {
+			const image = new Image();
+			image.src = 'visuals/characters/david.webp';
+			await image.decode();
+			const sprite = document.createElement('canvas');
+			sprite.width = 30 * scaleFactor;
+			sprite.height = 75 * scaleFactor;
+			sprite.getContext('2d').drawImage(image, 0, 0, sprite.width, sprite.height);
+			svgChars[i] = sprite;
+			svgCharsVB[i] = [-15, -75, 30, 75];
+			davidScareSprite = document.createElement('canvas');
+			davidScareSprite.width = sprite.width;
+			davidScareSprite.height = sprite.height;
+			const scareContext = davidScareSprite.getContext('2d');
+			scareContext.drawImage(sprite, 0, 0);
+			scareContext.globalCompositeOperation = 'source-atop';
+			scareContext.fillStyle = '#f31122c9';
+			scareContext.fillRect(0, 0, sprite.width, sprite.height);
+		} else if (i >= FIRST_BUG && i <= LAST_BUG) {
+			svgChars[i] = makeBugSprite(i);
+			svgCharsVB[i] = [-7.5, -7.5, 15, 7.5];
 		} else if (charD[i][7] == 1) {
 			svgChars[i] = await createImage(resourceData['entities/e' + id + '.svg']);
 			svgCharsVB[i] = getVB(resourceData['entities/e' + id + '.svg']);
@@ -2999,7 +3031,7 @@ function openSplitDoorSettings() {
 
 	const form = splitSettingsDialog.querySelector('form');
 	const eligible = [...new Set(myLevelChars[1]
-		.filter(([id, x, y, state]) => names[id] && x >= 0 && y >= 0 && state >= 9)
+		.filter(([id, x, y, state]) => names[id] && !isBug({id}) && x >= 0 && y >= 0 && state >= 9)
 		.map(([id]) => id))];
 	if (eligible.length < 2) {
 		setLCMessage('Place two different playable or rescuable characters to set Split Door destinations.');
@@ -3321,6 +3353,9 @@ function drawMenu() {
 	drawMenu0Button('CONTINUE GAME', 665.55, 393.05, levelProgress == 0, menuContGame);
 	drawMenu0Button('LEVEL CREATOR', 665.55, 437.7, false, menuLevelCreator);
 	drawMenu0Button('EXPLORE', 665.55, 482.5, false, menuExplore);
+	ctx.font = 'bold 18px Helvetica';
+	drawSimpleButton('Mechanics Test Level', openMechanicsTestLevel, 30, 482, 228, 37, 8,
+		'#ffffff', '#513477', '#6a4596', '#40305b');
 
 	// let started = true;
 	// if (bfdia5b.data.levelProgress == undefined || bfdia5b.data.levelProgress == 0) {
@@ -3461,6 +3496,15 @@ function drawLevelButtons() {
 			'#ffffff', '#513477', '#6a4596', '#40305b');
 	} else if (menuScreen === 3 && playMode >= 2) {
 		drawMenu2_3Button(0, 837.5, 486.95, playMode === 3 ? exitExploreLevel : exitTestLevel);
+	}
+	if (char[control]?.id === DAVID && char[control].charState === 10) {
+		ctx.font = 'bold 16px Helvetica';
+		ctx.fillStyle = '#ffffff';
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+		const david = char[control];
+		const readyIn = Math.max(0, Math.ceil((david.scareReadyAt - levelTimer) / GAME_TICKS_PER_SECOND));
+		ctx.fillText(david.scareEndsAt ? 'AW, SERIOUSLY?!' : readyIn ? 'Jumpscare ready in ' + readyIn + 's' : 'X to Jumpscare', 15, 459);
 	}
 	if (splitDoorMessage) {
 		ctx.font = 'bold 18px Helvetica';
@@ -3930,7 +3974,16 @@ function drawCharacters(context) {
 			}
 
 			if (char[i].deathTimer < 30 && char[i].deathTimer % 6 <= 2 && char[i].charState > 2) context.globalAlpha = 0.3;
-			if (currCharID > 34 || currCharID === ROBOTY) {
+			if (currCharID === DAVID || isBug(char[i])) {
+				const entity = char[i];
+				context.translate(entity.x, entity.y);
+				if (isBug(entity) && levelTimer < entity.stunnedUntil) {
+					context.translate(0, -entity.h);
+					context.scale(1, -1);
+				}
+				const sprite = entity.id === DAVID && entity.scareEndsAt ? davidScareSprite : svgChars[currCharID];
+				context.drawImage(sprite, -entity.w, -entity.h, entity.w * 2, entity.h);
+			} else if (currCharID > 34 || currCharID === ROBOTY) {
 				if (charD[currCharID][7] == 1) {
 					drawPossiblyTintedImage(svgChars[currCharID], char[i].x + svgCharsVB[currCharID][0], char[i].y + svgCharsVB[currCharID][1], char[i].temp, context);
 				} else {
@@ -4160,6 +4213,7 @@ function drawCharacters(context) {
 			context.restore();
 		}
 
+		if (char[i].charState > 1) drawSplitCharacterEffects(context, char[i]);
 		if (char[i].temp >= 50 && char[i].id != 5) {
 			context.save();
 			let fireImg = svgFire[_frameCount % svgFire.length];
@@ -4778,6 +4832,7 @@ function checkDeath(i) {
 }
 
 function heat(i) {
+	if (char[i].frozen || char[i].id === ROBOTY) return;
 	if (char[i].submerged == 0) {
 		char[i].temp += char[i].heatSpeed;
 	}
@@ -5070,7 +5125,7 @@ function startCutScene() {
 			cutScene = 1;
 			cutSceneLine = 0;
 			for (let i = 0; i < char.length; i++) {
-				if (char[i].charState >= 7 && char[i].id < 35)
+				if (char[i].charState >= 7 && char[i].id < 35 && !isBug(char[i]))
 					char[i].diaMouthFrame =
 						diaMouths[char[i].expr + charModels[char[i].id].mouthType * 2].frameorder.length - 1;
 			}
@@ -5167,8 +5222,10 @@ function endDeath(i) {
 		charsAtEnd--;
 		char[i].atEnd = false;
 	}
-	deathCount++;
-	saveGame();
+	if (!isBug(char[i])) {
+		deathCount++;
+		saveGame();
+	}
 	if (i == control) changeControl();
 }
 
@@ -5304,12 +5361,13 @@ function landOnObject(i) {
 	let record = 10000;
 	let k = 0;
 	for (let j = 0; j < charCount; j++) {
-		if (!ifCarried(j) && (char[j].charState == 6 || char[j].charState == 4)) {
+		if (j !== i && !ifCarried(j) && (char[j].charState == 6 || char[j].charState == 4 || isSpecialPlatform(char[j]))) {
+			const height = platformHeightFor(char[j], char[i]);
 			let dist = Math.abs(char[i].x - char[j].x);
 			if (
 				dist < char[i].w + char[j].w &&
-				char[i].y >= char[j].y - char[j].h &&
-				(char[i].py < char[j].py - char[j].h || (char[i].py == char[j].py - char[j].h && char[i].vy == 0))
+				char[i].y >= char[j].y - height &&
+				(char[i].py < char[j].py - height || (char[i].py == char[j].py - height && char[i].vy == 0))
 			) {
 				if (dist - char[j].w < record) {
 					record = dist - char[j].w;
@@ -5322,8 +5380,9 @@ function landOnObject(i) {
 		if (char[i].standingOn >= 0) fallOff(i);
 		if (char[k].charState == 6 && !char[k].onob)
 			char[k].vy = inter(char[k].vy, char[i].vy, char[i].weight2 / (char[k].weight2 + char[i].weight2));
-		land(i, char[k].y - char[k].h, char[k].vy);
-		if (char[k].onob) land2(i, char[k].y - char[k].h);
+		char[i].platformHeight = platformHeightFor(char[k], char[i]);
+		land(i, char[k].y - char[i].platformHeight, char[k].vy);
+		if (char[k].onob) land2(i, char[k].y - char[i].platformHeight);
 		char[i].standingOn = k;
 		char[k].stoodOnBy.push(i);
 		rippleWeight(i, char[i].weight2, 1);
@@ -5381,6 +5440,7 @@ function fallOff(i) {
 		}
 		char[char[i].standingOn].stoodOnBy.pop();
 		char[i].standingOn = -1;
+		char[i].platformHeight = null;
 		char[i].onob = false;
 		for (let j = 0; j < char[i].stoodOnBy.length; j++) {
 			fallOff(char[i].stoodOnBy[j]);
@@ -5434,7 +5494,7 @@ function swapDepths(i, jdep) {
 
 function nextDeadPerson(i, dire) {
 	let i2 = (i + dire + charCount) % charCount;
-	while (char[i2].charState != 1) {
+	while (!canRecoverCharacter(char[i2])) {
 		i2 = (i2 + dire + charCount) % charCount;
 	}
 	return i2;
@@ -5443,7 +5503,7 @@ function nextDeadPerson(i, dire) {
 function numberOfDead() {
 	let count = 0;
 	for (let i = 0; i < charCount; i++) {
-		if (char[i].charState == 1) {
+		if (canRecoverCharacter(char[i])) {
 			count++;
 		}
 	}
@@ -5455,7 +5515,7 @@ function recoverCycle(i, dire) {
 	let dire2 = dire;
 	if (dire == 0) dire2 = 1;
 	recover2 = (recover2 + dire2 + charCount) % charCount;
-	while ((char[recover2].charState != 1 || char[recover2].pcharState <= 6) && attempts < charCount) {
+	while (!canRecoverCharacter(char[recover2]) && attempts < charCount) {
 		recover2 = (recover2 + dire2 + charCount) % charCount;
 		attempts++;
 	}
@@ -6515,7 +6575,7 @@ function drawLCChars() {
 	for (let i = char.length - 1; i >= 0; i--) {
 		if (char[i].placed || (charDropdown == i && charDropdownType == 2)) {
 			if (!char[i].placed) osctx5.globalAlpha = 0.5;
-			if (char[i].id < 35 && char[i].id !== ROBOTY) {
+			if (char[i].id < 35 && char[i].id !== ROBOTY && char[i].id !== DAVID && !isBug(char[i])) {
 				let model = charModels[char[i].id];
 				let dire = char[i].charState == 9 ? -1 : 1;
 
@@ -7982,6 +8042,9 @@ function mouseup(event) {
 function keydown(event) {
 	if (gameDialogOpen()) return;
 	_keysDown[event.keyCode || event.charCode] = true;
+	if (event.code === 'KeyX' && !event.repeat && menuScreen === 3 && cutScene !== 1 && cutScene !== 2 && !recover) {
+		activateJumpscare(control);
+	}
 
 	if (editingTextBox && event.key) {
 		if (currentTextBoxAllowsLineBreaks && event.key == 'v' && (event.metaKey || event.ctrlKey)) {
@@ -8271,9 +8334,9 @@ function draw() {
 					} else {
 						if (cornerHangTimer == 0) {
 							if (_keysDown[37]) {
-								char[control].moveHorizontal(-power);
+								char[control].moveHorizontal(-characterMovePower(char[control]));
 							} else if (_keysDown[39]) {
-								char[control].moveHorizontal(power);
+								char[control].moveHorizontal(characterMovePower(char[control]));
 							}
 						}
 						if (!_keysDown[37] && !_keysDown[39]) char[control].stopMoving();
@@ -8371,7 +8434,7 @@ function draw() {
 							!recover
 						) {
 							if (char[control].submerged == 3) char[control].swimUp(0.14 / char[control].weight2);
-							else char[control].jump(-jumpPower);
+							else char[control].jump(characterJumpVelocity(char[control]));
 							char[control].onob = false;
 							fallOff(control);
 						}
@@ -8384,6 +8447,8 @@ function draw() {
 				transitionType = 0;
 				// if (cutScene == 1) csBubble.gotoAndPlay(17);
 			}
+			updateSplitStatuses();
+			for (const entity of char) entity.frameStartX = entity.x;
 			locations[4] = 1000;
 			for (let i = 0; i < charCount; i++) {
 				if (char[i].charState >= 5) {
@@ -8397,9 +8462,13 @@ function draw() {
 								char[i].fricGoal = onlyConveyorsUnder(i);
 							}
 						}
-					} else char[i].fricGoal = char[char[i].standingOn].vx;
+					} else {
+						const platform = char[char[i].standingOn];
+						char[i].fricGoal = isSpecialPlatform(platform) ? 0 : platform.vx;
+					}
 
 					char[i].applyForces(char[i].weight2, control == i, jumpPower * 0.7);
+					if (isBug(char[i])) steerBug(char[i]);
 					if (char[i].deathTimer >= 30) char[i].charMove();
 					if (char[i].id == 3) {
 						if (char[i].temp > 50) {
@@ -8446,7 +8515,8 @@ function draw() {
 					}
 					if (char[i].stoodOnBy.length >= 1) {
 						for (let j = 0; j < char[i].stoodOnBy.length; j++) {
-							char[char[i].stoodOnBy[j]].y = char[i].y - char[i].h;
+							const rider = char[char[i].stoodOnBy[j]];
+							rider.y = char[i].y - standingHeight(rider);
 							char[char[i].stoodOnBy[j]].vy = char[i].vy;
 						}
 					} else if (!char[i].carry && char[i].submerged >= 2) {
@@ -8544,8 +8614,9 @@ function draw() {
 						}
 						char[i].dire = Math.ceil(char[char[i].carriedBy].dire / 2) * 2;
 					}
+					if (!char[i].frozen && !ifCarried(i)) resolveFrozenSides(i);
 					if (char[i].standingOn >= 0) {
-						char[i].y = char[char[i].standingOn].y - char[char[i].standingOn].h;
+						char[i].y = char[char[i].standingOn].y - standingHeight(char[i]);
 						char[i].vy = char[char[i].standingOn].vy;
 					}
 					stopX = 0;
@@ -8740,7 +8811,7 @@ function draw() {
 					char[i].px = char[i].x;
 					char[i].py = char[i].y;
 					if (char[i].justChanged >= 1 && char[i].charState >= 5) {
-						if (toBounce) {
+						if (toBounce && !isBug(char[i])) {
 							bounce(i);
 						}
 						getCoin(i);
@@ -8755,7 +8826,7 @@ function draw() {
 						}
 					} else if (
 						char[i].charState >= 7 &&
-						char[i].id < 35 && char[i].id !== ROBOTY &&
+						char[i].id < 35 && char[i].id !== ROBOTY && char[i].id !== DAVID && !isBug(char[i]) &&
 						(char[i].justChanged >= 1 || levelTimer == 0)
 					) {
 						setBody(i);
@@ -8849,6 +8920,8 @@ function draw() {
 				}
 			}
 
+			moveSpecialPlatformRiders();
+			updateBugContacts();
 			updateSplitDoor();
 
 			// This is an easter egg I added for The Wiki Camp 2. You can ignore it.
@@ -11459,7 +11532,7 @@ class Character {
 		this.carriedBy = 200;
 		this.landTimer = 200;
 		this.deathTimer = 30;
-		this.charState = tcharState;
+		this.charState = isBug(this) ? 8 : tcharState;
 		this.standingOn = -1;
 		this.stoodOnBy = [];
 		this.w = tw;
@@ -11478,6 +11551,13 @@ class Character {
 		this.submerged = 0;
 		this.temp = 0;
 		this.heated = 0;
+		this.frozen = false;
+		this.poisonUntil = 0;
+		this.ventTicks = 0;
+		this.scareEndsAt = 0;
+		this.scareReadyAt = 0;
+		this.stunnedUntil = 0;
+		this.nextPlanAt = 0;
 		this.heatSpeed = theatSpeed;
 		this.hasArms = thasArms;
 		this.placed = true; // used in the level creator
