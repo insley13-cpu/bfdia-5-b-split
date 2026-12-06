@@ -6,7 +6,8 @@ const FIRST_BUG = 11;
 const LAST_BUG = 14;
 const ROBOTY_PLATFORM_HEIGHT = 75;
 const ROBOTY_NECK_HALF_WIDTH = 16;
-const ROBOTY_HEAD_HEIGHT = 40;
+const ROBOTY_HEAD_TOP = 102;
+const ROBOTY_ANTENNA_HALF_WIDTH = 1.25;
 const ROBOTY_HEAT_TICKS = 8 * GAME_TICKS_PER_SECOND;
 
 
@@ -26,8 +27,10 @@ function isRobotyPlatform(entity) {
 	return entity.id === ROBOTY && !entity.frozen && entity.charState >= 7 && entity.deathTimer >= 30;
 }
 
-function robotyHeadTop(roboty) {
-	return ROBOTY_PLATFORM_HEIGHT + ROBOTY_HEAD_HEIGHT;
+function robotySurfaceCovers(platform, rider, height, distance) {
+	if (height === platform.h) return distance <= ROBOTY_ANTENNA_HALF_WIDTH;
+	if (height === ROBOTY_HEAD_TOP) return distance <= ROBOTY_NECK_HALF_WIDTH;
+	return distance >= ROBOTY_NECK_HALF_WIDTH && distance - rider.w < platform.w;
 }
 
 function landOnRobotyPlatforms() {
@@ -42,7 +45,7 @@ function landOnRobotyPlatforms() {
 		let landing;
 		for (const platform of platforms) {
 			if (ifCarried(char.indexOf(platform))) continue;
-			for (const height of [robotyHeadTop(platform), ROBOTY_PLATFORM_HEIGHT]) {
+			for (const height of [platform.h, ROBOTY_HEAD_TOP, ROBOTY_PLATFORM_HEIGHT]) {
 				const from = rider.frameStartY - (platform.frameStartY - height);
 				const to = rider.y - (platform.y - height);
 				if (from > 0.01 || to < -0.01 || to <= from) continue;
@@ -50,9 +53,7 @@ function landOnRobotyPlatforms() {
 				const time = Math.max(0, Math.min(1, -from / (to - from)));
 				const relativeX = inter(rider.frameStartX - platform.frameStartX, rider.x - platform.x, time);
 				const distance = Math.abs(relativeX);
-				const roof = height !== ROBOTY_PLATFORM_HEIGHT;
-				if ((roof && distance > ROBOTY_NECK_HALF_WIDTH) ||
-					(!roof && (distance < ROBOTY_NECK_HALF_WIDTH || distance - rider.w >= platform.w))) continue;
+				if (!robotySurfaceCovers(platform, rider, height, distance)) continue;
 				if (!landing || time < landing.time) landing = {platform, height, time};
 			}
 		}
@@ -370,16 +371,20 @@ function moveSpecialPlatformRiders() {
 			const rider = char[index];
 			const y = platform.y - standingHeight(rider);
 			const existingRider = rider.frameStartStandingOn === rider.standingOn;
-			const x = rider.x + (existingRider ? dx : 0);
-			if (isRobotyPlatform(platform) && rider.platformHeight !== ROBOTY_PLATFORM_HEIGHT &&
-				Math.abs(x - platform.x) > ROBOTY_NECK_HALF_WIDTH) {
-				fallOff(index);
-				continue;
+			let x = rider.x + (existingRider ? dx : 0);
+			if (isRobotyPlatform(platform)) {
+				const side = Math.sign(rider.frameStartX - platform.frameStartX || x - platform.x || 1);
+				const innerEdge = rider.platformHeight === ROBOTY_PLATFORM_HEIGHT ? ROBOTY_NECK_HALF_WIDTH :
+					rider.platformHeight === ROBOTY_HEAD_TOP ? ROBOTY_ANTENNA_HALF_WIDTH : 0;
+				if (existingRider && innerEdge && (x - platform.x) * side < innerEdge) {
+					x = platform.x + side * innerEdge;
+				}
+				if (!robotySurfaceCovers(platform, rider, rider.platformHeight, Math.abs(x - platform.x))) {
+					fallOff(index);
+					continue;
+				}
 			}
-			const hitNeck = platform.id === ROBOTY && !platform.frozen &&
-				rider.platformHeight === ROBOTY_PLATFORM_HEIGHT && Math.abs(x - platform.x) < ROBOTY_NECK_HALF_WIDTH;
-			if (hitNeck) rider.x = platform.x + Math.sign(rider.frameStartX - platform.frameStartX || 1) * ROBOTY_NECK_HALF_WIDTH;
-			else if (forOverlappingTiles(x, y, rider.w, rider.h, solidTile)) {
+			if (forOverlappingTiles(x, y, rider.w, rider.h, solidTile)) {
 				fallOff(index);
 				continue;
 			} else rider.x = x;

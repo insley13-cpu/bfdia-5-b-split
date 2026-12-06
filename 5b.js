@@ -2374,10 +2374,12 @@ async function loadingScreen() {
 			sprite.height = height * scaleFactor;
 			sprite.width = 45 * scaleFactor;
 			const shoulderY = (height - ROBOTY_PLATFORM_HEIGHT) * scaleFactor;
-			const headHeight = ROBOTY_HEAD_HEIGHT * scaleFactor;
+			const headY = (height - ROBOTY_HEAD_TOP) * scaleFactor;
 			const context = sprite.getContext('2d');
 			const neckWidth = ROBOTY_NECK_HALF_WIDTH * 2 * scaleFactor;
-			context.drawImage(image, 118, 0, 91, 94, (sprite.width - neckWidth) / 2, shoulderY - headHeight, neckWidth, headHeight);
+			const antennaWidth = ROBOTY_ANTENNA_HALF_WIDTH * 2 * scaleFactor;
+			context.drawImage(image, 157, 0, 8, 31, (sprite.width - antennaWidth) / 2, 0, antennaWidth, headY);
+			context.drawImage(image, 126, 31, 75, 63, (sprite.width - neckWidth) / 2, headY, neckWidth, shoulderY - headY);
 			context.drawImage(image, 112, 94, 103, 139, 0, shoulderY, sprite.width, sprite.height - shoulderY);
 			const width = sprite.width / scaleFactor;
 			svgChars[i] = sprite;
