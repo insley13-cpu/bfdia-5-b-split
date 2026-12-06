@@ -13,9 +13,9 @@
 	<meta name="theme-color" content="#c92b20">
 	<meta name="twitter:card" content="summary_large_image">
 	<link rel="shortcut icon" type="image/x-icon" href="./visuals/blocks/b0001.svg" />
-	<link rel="stylesheet" href="style.css?v=restart-level-1" type="text/css"/>
-	<script src="split-mechanics.js?v=1"></script>
-	<script src="5b.js?v=roboty-david-bugs-1"></script>
+	<link rel="stylesheet" href="style.css?v=mechanics-fixes-1" type="text/css"/>
+	<script src="split-mechanics.js?v=2"></script>
+	<script src="5b.js?v=mechanics-fixes-1"></script>
 </head>
 <body style="overflow:hidden;">
 <div id="center">
@@ -51,6 +51,13 @@
 			<button value="cancel" formnovalidate>Cancel</button>
 			<button value="restart">Restart</button>
 		</div>
+	</form>
+</dialog>
+<dialog id="enemy-picker" class="game-dialog" aria-labelledby="enemy-picker-title">
+	<h2 id="enemy-picker-title">Enemies</h2>
+	<div class="enemy-choices"></div>
+	<form method="dialog" class="dialog-actions">
+		<button>Cancel</button>
 	</form>
 </dialog>
 </body>

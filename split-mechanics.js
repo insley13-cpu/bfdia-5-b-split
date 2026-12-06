@@ -5,9 +5,10 @@ const DAVID = 10;
 const FIRST_BUG = 11;
 const LAST_BUG = 14;
 const ROBOTY_PLATFORM_HEIGHT = 75;
-const ROBOTY_NECK_HALF_WIDTH = 15;
+const ROBOTY_NECK_HALF_WIDTH = 10;
+const ROBOTY_HEAD_HEIGHT = 34;
 const ROBOTY_HEAT_TICKS = 8 * GAME_TICKS_PER_SECOND;
-const BUG_COLORS = ['#8b3fc5', '#d63c48', '#329be7', '#e8efff'];
+
 
 function isBug(entity) {
 	return entity.id >= FIRST_BUG && entity.id <= LAST_BUG;
@@ -18,13 +19,52 @@ function isIceBug(entity) {
 }
 
 function isSpecialPlatform(entity) {
-	return entity.frozen || (entity.id === ROBOTY && entity.charState >= 7 && entity.deathTimer >= 30);
+	return entity.frozen || isRobotyPlatform(entity);
 }
 
-function platformHeightFor(platform, rider) {
-	if (platform.id === ROBOTY && !platform.frozen &&
-		Math.abs(rider.x - platform.x) >= ROBOTY_NECK_HALF_WIDTH) return ROBOTY_PLATFORM_HEIGHT;
-	return platform.h;
+function isRobotyPlatform(entity) {
+	return entity.id === ROBOTY && !entity.frozen && entity.charState >= 7 && entity.deathTimer >= 30;
+}
+
+function robotyHeadTop(roboty) {
+	return ROBOTY_PLATFORM_HEIGHT + ROBOTY_HEAD_HEIGHT;
+}
+
+function landOnRobotyPlatforms() {
+	const platforms = char.filter(isRobotyPlatform);
+	if (!platforms.length) return;
+
+	for (let i = 0; i < charCount; i++) {
+		const rider = char[i];
+		if (rider.charState < 5 || rider.deathTimer < 30 || isRobotyPlatform(rider) ||
+			ifCarried(i) || rider.standingOn >= 0) continue;
+
+		let landing;
+		for (const platform of platforms) {
+			if (ifCarried(char.indexOf(platform))) continue;
+			for (const height of [robotyHeadTop(platform), ROBOTY_PLATFORM_HEIGHT]) {
+				const from = rider.frameStartY - (platform.frameStartY - height);
+				const to = rider.y - (platform.y - height);
+				if (from > 0.01 || to < -0.01 || to <= from) continue;
+
+				const time = Math.max(0, Math.min(1, -from / (to - from)));
+				const relativeX = inter(rider.frameStartX - platform.frameStartX, rider.x - platform.x, time);
+				const distance = Math.abs(relativeX);
+				const roof = height !== ROBOTY_PLATFORM_HEIGHT;
+				if ((roof && distance > ROBOTY_NECK_HALF_WIDTH) ||
+					(!roof && (distance < ROBOTY_NECK_HALF_WIDTH || distance - rider.w >= platform.w))) continue;
+				if (!landing || time < landing.time) landing = {platform, height, time};
+			}
+		}
+		if (!landing) continue;
+		const {platform, height} = landing;
+		rider.standingOn = char.indexOf(platform);
+		rider.platformHeight = height;
+		platform.stoodOnBy.push(i);
+		land(i, platform.y - height, platform.vy);
+		rider.landTimer = 0;
+		rippleWeight(i, rider.weight2, 1);
+	}
 }
 
 function standingHeight(rider) {
@@ -87,10 +127,23 @@ function canRecoverCharacter(entity) {
 	return entity.charState === 1 && entity.pcharState >= 7 && !entity.poisonedDeath && !entity.poisonUntil && !isBug(entity);
 }
 
+let davidVoice;
+
+function prepareDavidVoice() {
+	davidVoice = new Audio('data/david-distorted.mp3?v=2');
+	davidVoice.preload = 'auto';
+	davidVoice.volume = 0.9;
+}
+
 function playDavidVoice() {
-	const voice = new Audio('data/david-distorted.mp3');
-	voice.volume = 0.6;
-	void voice.play().catch(() => {});
+	if (!davidVoice) prepareDavidVoice();
+	davidVoice.currentTime = 0;
+	void davidVoice.play().catch(() => {
+		if (!window.speechSynthesis) return;
+		const fallback = new SpeechSynthesisUtterance('AW, SERIOUSLY?!');
+		fallback.pitch = 0.55;
+		window.speechSynthesis.speak(fallback);
+	});
 }
 
 function activateJumpscare(index) {
@@ -285,51 +338,90 @@ function moveSpecialPlatformRiders() {
 		for (const index of [...platform.stoodOnBy]) {
 			const rider = char[index];
 			const y = platform.y - standingHeight(rider);
-			const x = rider.x + dx;
+			const existingRider = rider.frameStartStandingOn === rider.standingOn;
+			const x = rider.x + (existingRider ? dx : 0);
+			if (isRobotyPlatform(platform) && rider.platformHeight !== ROBOTY_PLATFORM_HEIGHT &&
+				Math.abs(x - platform.x) > ROBOTY_NECK_HALF_WIDTH) {
+				fallOff(index);
+				continue;
+			}
 			const hitNeck = platform.id === ROBOTY && !platform.frozen &&
 				rider.platformHeight === ROBOTY_PLATFORM_HEIGHT && Math.abs(x - platform.x) < ROBOTY_NECK_HALF_WIDTH;
-			if (hitNeck) rider.x = platform.x + Math.sign(rider.x - platform.frameStartX) * ROBOTY_NECK_HALF_WIDTH;
+			if (hitNeck) rider.x = platform.x + Math.sign(rider.frameStartX - platform.frameStartX || 1) * ROBOTY_NECK_HALF_WIDTH;
 			else if (forOverlappingTiles(x, y, rider.w, rider.h, solidTile)) {
 				fallOff(index);
 				continue;
 			} else rider.x = x;
 			rider.y = y;
 			rider.py = y;
+			rider.px = rider.x;
 			rider.vy = platform.vy;
 			rider.onob = true;
 		}
 	}
 }
 
-function makeBugSprite(id) {
+async function loadCharacterReference(file) {
+	const image = new Image();
+	image.src = 'visuals/characters/' + file;
+	await image.decode();
+	return image;
+}
+
+async function makeBugSprite(id) {
+	const ice = id >= FIRST_BUG + 2;
+	const source = await loadCharacterReference(ice ? 'blue-bug.webp' : 'red-bug.webp');
 	const sprite = document.createElement('canvas');
 	sprite.width = 15 * scaleFactor;
-	sprite.height = 7.5 * scaleFactor;
+	sprite.height = Math.round(7.5 * scaleFactor);
 	const ctx = sprite.getContext('2d');
-	ctx.scale(scaleFactor, scaleFactor);
-	ctx.strokeStyle = '#211829';
-	ctx.lineWidth = 0.8;
-	for (const x of [4, 7, 10]) {
-		ctx.beginPath();
-		ctx.moveTo(x, 4);
-		ctx.lineTo(x - 1, 7);
-		ctx.stroke();
+	ctx.drawImage(source, 0, 0, sprite.width, sprite.height);
+	if (id === FIRST_BUG || id === LAST_BUG) {
+		const pixels = ctx.getImageData(0, 0, sprite.width, sprite.height);
+		for (let i = 0; i < pixels.data.length; i += 4) {
+			const [red, green, blue] = pixels.data.subarray(i, i + 3);
+			if (id === FIRST_BUG && red > 95 && red > Math.max(green, blue) * 1.35) {
+				pixels.data[i] = red * 0.68;
+				pixels.data[i + 1] = green + 25;
+				pixels.data[i + 2] = red * 0.9;
+			} else if (id === LAST_BUG && blue > red + 12) {
+				const light = 165 + blue * 0.31;
+				pixels.data[i] = light;
+				pixels.data[i + 1] = light + 5;
+				pixels.data[i + 2] = light + 12;
+			}
+		}
+		ctx.putImageData(pixels, 0, 0);
 	}
-	ctx.fillStyle = BUG_COLORS[id - FIRST_BUG];
-	ctx.beginPath();
-	ctx.ellipse(6.4, 3.6, 5.4, 2.8, 0, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.stroke();
-	ctx.beginPath();
-	ctx.ellipse(11.8, 4.3, 2.5, 2, 0, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.stroke();
-	ctx.fillStyle = '#18151e';
-	ctx.fillRect(12.6, 3.7, 0.9, 0.9);
 	return sprite;
 }
 
-let davidScareSprite;
+let davidNormalReference;
+let davidScareReference;
+
+function drawDavid(ctx, david) {
+	const angry = !!david.scareEndsAt;
+	const image = angry ? davidScareReference : davidNormalReference;
+	const width = david.w * 2 * (angry ? 2.05 : 1);
+	const height = david.h;
+	const pivot = angry ? 0.55 : 0.54;
+	const top = angry ? 0.01 : 0;
+	const bottom = angry ? 0.96 : 1;
+	const headRows = Math.round(image.height * pivot);
+	const cropY = Math.round(image.height * top);
+	const lowerRows = Math.round(image.height * bottom) - headRows;
+	const headHeight = height * (pivot - top) / (bottom - top);
+	ctx.drawImage(image, 0, headRows, image.width, lowerRows, -width / 2, -height + headHeight,
+		width, height - headHeight);
+
+	ctx.save();
+	ctx.translate(0, -height + headHeight);
+	const moving = Math.abs(david.vx) > 0.1;
+	const bob = angry ? Math.sin(levelTimer * 0.85) * 0.13 : moving ? Math.sin(levelTimer * 0.32) * 0.12 : 0.035 * Math.sin(levelTimer * 0.17);
+	ctx.rotate(bob + (moving ? Math.sign(david.vx) * 0.07 : 0));
+	ctx.drawImage(image, 0, cropY, image.width, headRows - cropY, -width / 2, -headHeight, width, headHeight);
+	ctx.restore();
+}
 
 function drawSplitCharacterEffects(ctx, entity) {
 	if (entity.frozen) {
@@ -382,7 +474,7 @@ function resolveFrozenSides(index) {
 
 async function openMechanicsTestLevel() {
 	try {
-		const response = await fetch('data/mechanics-test.txt?v=1');
+		const response = await fetch('data/mechanics-test.txt?v=2');
 		if (!response.ok) throw new Error('Test level download failed');
 		const level = await response.text();
 		if (menuScreen !== 0) return;
@@ -392,5 +484,34 @@ async function openMechanicsTestLevel() {
 	} catch (error) {
 		console.error(error);
 		window.alert('The mechanics test level could not load.');
+	}
+}
+
+let enemiesDialog;
+
+function setupEnemiesPicker() {
+	enemiesDialog = document.getElementById('enemy-picker');
+	const choices = enemiesDialog.querySelector('.enemy-choices');
+	for (let id = FIRST_BUG; id <= LAST_BUG; id++) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		const image = new Image();
+		image.src = svgChars[id].toDataURL();
+		image.alt = '';
+		const label = document.createElement('span');
+		label.textContent = names[id];
+		button.append(image, label);
+		button.addEventListener('click', () => {
+			if (menuScreen !== 5 || myLevelChars[1].length >= 50) return;
+			setUndo();
+			const info = [id, -1, -1, charD[id][9]];
+			myLevelChars[1].push(info);
+			char.push(generateCharFromInfo(info));
+			charDropdown = char.length - 1;
+			charDropdownType = 2;
+			enemiesDialog.close();
+			setLCMessage('Click the level grid to place the ' + names[id] + '.');
+		});
+		choices.append(button);
 	}
 }

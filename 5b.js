@@ -2374,33 +2374,27 @@ async function loadingScreen() {
 			sprite.height = height * scaleFactor;
 			sprite.width = 45 * scaleFactor;
 			const shoulderY = (height - ROBOTY_PLATFORM_HEIGHT) * scaleFactor;
+			const headHeight = ROBOTY_HEAD_HEIGHT * scaleFactor;
 			const context = sprite.getContext('2d');
 			const neckWidth = ROBOTY_NECK_HALF_WIDTH * 2 * scaleFactor;
-			context.drawImage(image, 118, 0, 91, 94, (sprite.width - neckWidth) / 2, 0, neckWidth, shoulderY);
+			context.drawImage(image, 118, 0, 91, 94, (sprite.width - neckWidth) / 2, shoulderY - headHeight, neckWidth, headHeight);
 			context.drawImage(image, 112, 94, 103, 139, 0, shoulderY, sprite.width, sprite.height - shoulderY);
 			const width = sprite.width / scaleFactor;
 			svgChars[i] = sprite;
 			svgCharsVB[i] = [-width / 2, -height, width, height];
 		} else if (i === DAVID) {
-			const image = new Image();
-			image.src = 'visuals/characters/david.webp';
-			await image.decode();
+			[davidNormalReference, davidScareReference] = await Promise.all([
+				loadCharacterReference('david-reference.webp'),
+				loadCharacterReference('david-jumpscare.webp')
+			]);
 			const sprite = document.createElement('canvas');
 			sprite.width = 30 * scaleFactor;
 			sprite.height = 75 * scaleFactor;
-			sprite.getContext('2d').drawImage(image, 0, 0, sprite.width, sprite.height);
+			sprite.getContext('2d').drawImage(davidNormalReference, 0, 0, sprite.width, sprite.height);
 			svgChars[i] = sprite;
 			svgCharsVB[i] = [-15, -75, 30, 75];
-			davidScareSprite = document.createElement('canvas');
-			davidScareSprite.width = sprite.width;
-			davidScareSprite.height = sprite.height;
-			const scareContext = davidScareSprite.getContext('2d');
-			scareContext.drawImage(sprite, 0, 0);
-			scareContext.globalCompositeOperation = 'source-atop';
-			scareContext.fillStyle = '#f31122c9';
-			scareContext.fillRect(0, 0, sprite.width, sprite.height);
 		} else if (i >= FIRST_BUG && i <= LAST_BUG) {
-			svgChars[i] = makeBugSprite(i);
+			svgChars[i] = await makeBugSprite(i);
 			svgCharsVB[i] = [-7.5, -7.5, 15, 7.5];
 		} else if (charD[i][7] == 1) {
 			svgChars[i] = await createImage(resourceData['entities/e' + id + '.svg']);
@@ -2936,7 +2930,7 @@ function playGame() {
 }
 
 function gameDialogOpen() {
-	return splitSettingsDialog?.open || restartLevelDialog?.open;
+	return splitSettingsDialog?.open || restartLevelDialog?.open || enemiesDialog?.open;
 }
 
 function showGameDialog(dialog) {
@@ -3981,8 +3975,8 @@ function drawCharacters(context) {
 					context.translate(0, -entity.h);
 					context.scale(1, -1);
 				}
-				const sprite = entity.id === DAVID && entity.scareEndsAt ? davidScareSprite : svgChars[currCharID];
-				context.drawImage(sprite, -entity.w, -entity.h, entity.w * 2, entity.h);
+				if (entity.id === DAVID) drawDavid(context, entity);
+				else context.drawImage(svgChars[currCharID], -entity.w, -entity.h, entity.w * 2, entity.h);
 			} else if (currCharID > 34 || currCharID === ROBOTY) {
 				if (charD[currCharID][7] == 1) {
 					drawPossiblyTintedImage(svgChars[currCharID], char[i].x + svgCharsVB[currCharID][0], char[i].y + svgCharsVB[currCharID][1], char[i].temp, context);
@@ -5361,8 +5355,8 @@ function landOnObject(i) {
 	let record = 10000;
 	let k = 0;
 	for (let j = 0; j < charCount; j++) {
-		if (j !== i && !ifCarried(j) && (char[j].charState == 6 || char[j].charState == 4 || isSpecialPlatform(char[j]))) {
-			const height = platformHeightFor(char[j], char[i]);
+		if (j !== i && !ifCarried(j) && (char[j].charState == 6 || char[j].charState == 4)) {
+			const height = char[j].h;
 			let dist = Math.abs(char[i].x - char[j].x);
 			if (
 				dist < char[i].w + char[j].w &&
@@ -5380,7 +5374,7 @@ function landOnObject(i) {
 		if (char[i].standingOn >= 0) fallOff(i);
 		if (char[k].charState == 6 && !char[k].onob)
 			char[k].vy = inter(char[k].vy, char[i].vy, char[i].weight2 / (char[k].weight2 + char[i].weight2));
-		char[i].platformHeight = platformHeightFor(char[k], char[i]);
+		char[i].platformHeight = char[k].h;
 		land(i, char[k].y - char[i].platformHeight, char[k].vy);
 		if (char[k].onob) land2(i, char[k].y - char[i].platformHeight);
 		char[i].standingOn = k;
@@ -6327,6 +6321,7 @@ function drawLCCharInfo(i, y) {
 		!lcPopUp &&
 		charDropdown == -1 &&
 		!addButtonPressed &&
+		_ymouse >= (selectedTab + 1) * tabHeight + 40 &&
 		onRect(_xmouse, _ymouse + charsTabScrollBar, 665, y, 260, charInfoHeight)
 	) {
 		if (duplicateChar) {
@@ -8042,8 +8037,9 @@ function mouseup(event) {
 function keydown(event) {
 	if (gameDialogOpen()) return;
 	_keysDown[event.keyCode || event.charCode] = true;
-	if (event.code === 'KeyX' && !event.repeat && menuScreen === 3 && cutScene !== 1 && cutScene !== 2 && !recover) {
-		activateJumpscare(control);
+	if ((event.code === 'KeyX' || event.key?.toLowerCase() === 'x') && !event.repeat &&
+		menuScreen === 3 && cutScene !== 1 && cutScene !== 2 && !recover) {
+		if (activateJumpscare(control)) event.preventDefault();
 	}
 
 	if (editingTextBox && event.key) {
@@ -8120,6 +8116,8 @@ function handlePaste(e) {
 function setup() {
 	setupSplitDoorSettings();
 	setupRestartLevelPicker();
+	setupEnemiesPicker();
+	prepareDavidVoice();
 	osc1 = document.createElement('canvas');
 	osc1.width = cwidth;
 	osc1.height = cheight;
@@ -8448,7 +8446,11 @@ function draw() {
 				// if (cutScene == 1) csBubble.gotoAndPlay(17);
 			}
 			updateSplitStatuses();
-			for (const entity of char) entity.frameStartX = entity.x;
+			for (const entity of char) {
+				entity.frameStartX = entity.x;
+				entity.frameStartY = entity.y;
+				entity.frameStartStandingOn = entity.standingOn;
+			}
 			locations[4] = 1000;
 			for (let i = 0; i < charCount; i++) {
 				if (char[i].charState >= 5) {
@@ -8920,6 +8922,7 @@ function draw() {
 				}
 			}
 
+			landOnRobotyPlatforms();
 			moveSpecialPlatformRiders();
 			updateBugContacts();
 			updateSplitDoor();
@@ -9053,7 +9056,10 @@ function draw() {
 
 				case 1:
 					// Entities
-					let charInfoY = (selectedTab + 1) * tabHeight + 5;
+					ctx.font = 'bold 17px Helvetica';
+					drawSimpleButton('Enemies', () => showGameDialog(enemiesDialog), 669, tabWindowY + 5, 122, 29, 5,
+						'#ffffff', '#513477', '#6a4596', '#40305b', {enabled: myLevelChars[1].length < 50});
+					let charInfoY = tabWindowY + 43;
 					// TODO: only compute the look up table when it changes
 					let charInfoYLookUp = [];
 					for (let i = 0; i < myLevelChars[1].length; i++) {
@@ -9064,7 +9070,7 @@ function draw() {
 					}
 					var tabContentsHeight = Math.max(
 						charInfoY,
-						charInfoYLookUp[myLevelChars[1].length - 1] + charInfoHeight * 2
+						(charInfoYLookUp.at(-1) ?? charInfoY) + charInfoHeight * 2
 					);
 					var scrollBarH = (tabWindowH / tabContentsHeight) * tabWindowH;
 					var scrollBarY =
@@ -9098,6 +9104,9 @@ function draw() {
 					ctx.fillStyle = '#a0a0a0';
 					ctx.fillRect(cwidth - 10, scrollBarY, 10, scrollBarH);
 					ctx.save();
+					ctx.beginPath();
+					ctx.rect(660, tabWindowY + 40, 290, tabWindowH - 40);
+					ctx.clip();
 					ctx.translate(0, -charsTabScrollBar);
 					ctx.textAlign = 'left';
 					ctx.textBaseline = 'middle';
