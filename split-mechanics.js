@@ -30,7 +30,7 @@ function isRobotyPlatform(entity) {
 function robotySurfaceCovers(platform, rider, height, distance) {
 	if (height === platform.h) return distance <= ROBOTY_ANTENNA_HALF_WIDTH;
 	if (height === ROBOTY_HEAD_TOP) return distance <= ROBOTY_NECK_HALF_WIDTH;
-	return distance >= ROBOTY_NECK_HALF_WIDTH && distance - rider.w < platform.w;
+	return distance > 0 && distance + rider.w > ROBOTY_NECK_HALF_WIDTH && distance - rider.w < platform.w;
 }
 
 function landOnRobotyPlatforms() {
@@ -54,15 +54,21 @@ function landOnRobotyPlatforms() {
 				const relativeX = inter(rider.frameStartX - platform.frameStartX, rider.x - platform.x, time);
 				const distance = Math.abs(relativeX);
 				if (!robotySurfaceCovers(platform, rider, height, distance)) continue;
-				if (!landing || time < landing.time) landing = {platform, height, time};
+				const side = Math.sign(relativeX);
+				const x = height === ROBOTY_PLATFORM_HEIGHT ?
+					platform.x + side * Math.max(ROBOTY_NECK_HALF_WIDTH, side * (rider.x - platform.x)) : rider.x;
+				const y = platform.y - height;
+				if (forOverlappingTiles(x, y, rider.w, rider.h, solidTile)) continue;
+				if (!landing || time < landing.time) landing = {platform, height, time, x, y};
 			}
 		}
 		if (!landing) continue;
-		const {platform, height} = landing;
+		const {platform, height, x, y} = landing;
+		rider.x = x;
 		rider.standingOn = char.indexOf(platform);
 		rider.platformHeight = height;
 		platform.stoodOnBy.push(i);
-		land(i, platform.y - height, platform.vy);
+		land(i, y, platform.vy);
 		rider.landTimer = 0;
 		rippleWeight(i, rider.weight2, 1);
 	}
