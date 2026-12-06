@@ -2093,6 +2093,9 @@ let deletingMyLevels = false;
 let levelToDelete;
 let levelToOpen;
 let levelpackAddScreen = false;
+let levelpackAddBookPath = null;
+let levelpackAddToBook = false;
+let levelpackAddError = '';
 let levelpackCreatorPage = 0;
 let levelpackCreatorPageCount;
 let levelpackCreatorRemovingLevels = false;
@@ -2563,15 +2566,54 @@ function openMyLevelpack(id, page = 0) {
 function openAddLevelsToLevelpackScreen() {
 	menuScreen = 10;
 	levelpackAddScreen = true;
+	const packLevels = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels;
+	const sections = packLevels.map(id => readPackLevelInfo(lcSavedLevels['l' + id]?.data));
+	const titles = sections.map(level => level.title);
+	const book = names.indexOf('Book');
+	const source = sections.findIndex(level => level.routes?.some(route => route.character === book));
+	levelpackAddBookPath = source < 0 ? null : findSplitPath(source, book, sections[source].routes, titles,
+		(level, character) => sections[level].playable.has(character));
+	levelpackAddToBook = levelpackAddBookPath !== null;
+	levelpackAddError = '';
 	myLevelsTab = 0;
 	setMyLevelsPage(0);
 }
 
+function readPackLevelInfo(data) {
+	const lines = data?.replace(/\r/g, '').split('\n') ?? [];
+	const titleLine = lines.findIndex(line => line && line !== 'loadedLevels=');
+	const title = titleLine < 0 ? '' : lines[titleLine];
+	const [width, height, castCount] = lines[titleLine + 1]?.split(',').map(Number) ?? [];
+	const firstEntity = titleLine + 2 + height;
+	const dialogueCountLine = firstEntity + castCount;
+	const playable = new Set();
+	for (const line of lines.slice(firstEntity, dialogueCountLine)) {
+		const [id, x, , y, , state] = line.split(/[\s,\.]+/).map(Number);
+		if (state === 10 && x >= 0 && x < width && y >= 0 && y < height) playable.add(id);
+	}
+	const routes = readSplitRoutes(lines[dialogueCountLine + 1 + Number(lines[dialogueCountLine])]);
+	return {title, playable, routes};
+}
+
 function addLevelToLevelpack(id) {
 	const packLevels = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels;
-	packLevels.push(id);
+	let index = packLevels.length;
+	if (levelpackAddToBook) {
+		const candidate = readPackLevelInfo(lcSavedLevels['l' + id]?.data);
+		if (!candidate.playable.has(levelpackAddBookPath.character)) {
+			levelpackAddError = 'Make Book playable in this level before adding it to her route.';
+			return;
+		}
+		const routes = readPackLevelInfo(lcSavedLevels['l' + packLevels[levelpackAddBookPath.source]]?.data).routes;
+		if (routes?.some(route => route.destination === candidate.title.trim())) {
+			levelpackAddError = 'This level is already a Split Door destination. Each destination needs a unique name.';
+			return;
+		}
+		index = levelpackAddBookPath.end;
+	}
+	packLevels.splice(index, 0, id);
 	saveMyLevelpacks();
-	openMyLevelpack(lcCurrentSavedLevelpack, Math.floor((packLevels.length - 1) / 8));
+	openMyLevelpack(lcCurrentSavedLevelpack, Math.floor(index / 8));
 }
 
 function gotoExploreLevelPage(locOnPage) {
@@ -2962,15 +3004,18 @@ function findSplitSpawn(level, character) {
 }
 
 function getSplitPath(source, character) {
-	const routes = splitDoorRoutesByLevel[source];
+	return findSplitPath(source, character, splitDoorRoutesByLevel[source], levelName, findSplitSpawn);
+}
+
+function findSplitPath(source, character, routes, titles, hasPlayable) {
 	const route = routes?.find(route => route.character === character);
 	if (!route) return null;
-	const start = levelName.findIndex(name => name.trim() === route.destination);
-	if (start < 0 || start === source || !findSplitSpawn(start, character)) return null;
+	const start = titles.findIndex(name => name.trim() === route.destination);
+	if (start < 0 || start === source || !hasPlayable(start, character)) return null;
 
 	const otherDestinations = routes.filter(other => other !== route).map(other => other.destination);
 	let end = start + 1;
-	while (end < levelCount && end !== source && !otherDestinations.includes(levelName[end].trim()) && findSplitSpawn(end, character)) {
+	while (end < titles.length && end !== source && !otherDestinations.includes(titles[end].trim()) && hasPlayable(end, character)) {
 		end++;
 	}
 	return {source, character, start, end};
@@ -10617,6 +10662,21 @@ function draw() {
 				ctx.textBaseline = 'bottom';
 				ctx.fillStyle = '#ffffff';
 				ctx.fillText('Select a level to add', 28, 55);
+				if (levelpackAddBookPath) {
+					ctx.font = '17px Helvetica';
+					drawSimpleButton(levelpackAddToBook ? 'Adding to Book’s route' : 'Adding to pack end', () => {
+						levelpackAddToBook = !levelpackAddToBook;
+						levelpackAddError = '';
+					}, 670, 20, 262, 35, 8, '#ffffff', '#513477', '#6a4596', '#40305b',
+					{alt: 'Click to change where the level is added'});
+				}
+				if (levelpackAddError) {
+					ctx.font = '18px Helvetica';
+					ctx.fillStyle = '#ffffff';
+					ctx.textAlign = 'left';
+					ctx.textBaseline = 'top';
+					ctx.fillText(levelpackAddError, 28, 82);
+				}
 				if (explorePageLevels.length === 0) {
 					ctx.font = '22px Helvetica';
 					ctx.fillText('Save a level in Level Creator, then come back to add it here.', 28, 150);
