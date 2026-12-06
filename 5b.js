@@ -698,6 +698,8 @@ const switches = [[31,33,32,34,79,78,81,82],[51,53,52,54,133,134],[65,61,60,62,6
 // [7] - number of frames
 // [8] - has arms
 // [9] - default state (in level creator)
+const ROBOTY = 9;
+
 const charD = [
 	[28,45.4,0.45,27,0.8,false,1,1,true,10],
 	[23,56,0.36,31,0.8,false,1.7,1,true,10],
@@ -708,7 +710,7 @@ const charD = [
 	[26,49,0.2,20,0.75,false,0.6,1,false,10],
 	[44,65,0.8,20,0.75,false,0.8,1,false,10],
 	[16,56,0.25,17,0.76,false,0.8,1,true,10],
-	[0,0,0,0,0,false,1,0,true,10],
+	[15,70,0.65,23,0.8,false,1,1,false,10], // Roboty
 	[0,0,0,0,0,false,1,0,true,10],
 	[0,0,0,0,0,false,1,0,true,10],
 	[0,0,0,0,0,false,1,0,true,10],
@@ -1854,7 +1856,14 @@ const charModels = [
 			]
 		]
 	},
-	{},
+	{
+		// Roboty uses a single front-facing sprite.
+		defaultExpr: 0,
+		mouthType: 0,
+		charimgmat: {a:0.4,b:0,c:0,d:0.4,tx:0,ty:0},
+		burstmat: {a:1,b:0,c:0,d:1,tx:0,ty:-34},
+		firemat: {a:0.57,b:0,c:0,d:0.7,tx:0,ty:-35},
+	},
 	{},
 	{},
 	{},
@@ -1984,7 +1993,7 @@ const charModels = [
 		charimgmat: {a:0.1,b:0,c:0,d:0.1,tx:0,ty:0},
 	},
 ];
-const names = ['Ruby','Book','Ice Cube','Match','Pencil','Bubble','Lego Brick','Waffle','Tune','','','','','','','','','','','','','','','','','','','','','','','','','','','HPRC 1','HPRC 2','Crate','Metal Box','Platform','Spike Ball','Package','Companian Cube','Rusty Apparatuses','Purple Thing','Saw Blade','Spike Ball Jr.','Pillar','Large Platform','Blue Spike Ball','Green Things','Acid Platform','Large Acid Platform','Green Block','Blue Block','Spike Wall'];
+const names = ['Ruby','Book','Ice Cube','Match','Pencil','Bubble','Lego Brick','Waffle','Tune','Roboty','','','','','','','','','','','','','','','','','','','','','','','','','','HPRC 1','HPRC 2','Crate','Metal Box','Platform','Spike Ball','Package','Companian Cube','Rusty Apparatuses','Purple Thing','Saw Blade','Spike Ball Jr.','Pillar','Large Platform','Blue Spike Ball','Green Things','Acid Platform','Large Acid Platform','Green Block','Blue Block','Spike Wall'];
 let selectedTab = 0;
 let selectedBg = 0;
 const tabNames = ['Level Info', 'Characters / Objects', 'Tiles', 'Background', 'Dialogue', 'Options'];
@@ -2347,7 +2356,21 @@ async function loadingScreen() {
 	for (let i = 0; i < charD.length; i++) {
 		let id = i.toString().padStart(4, '0');
 		if (charD[i][7] < 1) continue;
-		else if (charD[i][7] == 1) {
+		if (i === ROBOTY) {
+			const image = new Image();
+			image.src = 'visuals/characters/roboty.webp';
+			await image.decode();
+
+			// Fit the visible sprite to the hitbox and keep the transparent source image intact.
+			const sprite = document.createElement('canvas');
+			const height = charD[i][1];
+			sprite.height = height * scaleFactor;
+			sprite.width = Math.round(sprite.height * 103 / 233);
+			sprite.getContext('2d').drawImage(image, 112, 0, 103, 233, 0, 0, sprite.width, sprite.height);
+			const width = sprite.width / scaleFactor;
+			svgChars[i] = sprite;
+			svgCharsVB[i] = [-width / 2, -height, width, height];
+		} else if (charD[i][7] == 1) {
 			svgChars[i] = await createImage(resourceData['entities/e' + id + '.svg']);
 			svgCharsVB[i] = getVB(resourceData['entities/e' + id + '.svg']);
 		} else {
@@ -3907,7 +3930,7 @@ function drawCharacters(context) {
 			}
 
 			if (char[i].deathTimer < 30 && char[i].deathTimer % 6 <= 2 && char[i].charState > 2) context.globalAlpha = 0.3;
-			if (currCharID > 34) {
+			if (currCharID > 34 || currCharID === ROBOTY) {
 				if (charD[currCharID][7] == 1) {
 					drawPossiblyTintedImage(svgChars[currCharID], char[i].x + svgCharsVB[currCharID][0], char[i].y + svgCharsVB[currCharID][1], char[i].temp, context);
 				} else {
@@ -6492,7 +6515,7 @@ function drawLCChars() {
 	for (let i = char.length - 1; i >= 0; i--) {
 		if (char[i].placed || (charDropdown == i && charDropdownType == 2)) {
 			if (!char[i].placed) osctx5.globalAlpha = 0.5;
-			if (char[i].id < 35) {
+			if (char[i].id < 35 && char[i].id !== ROBOTY) {
 				let model = charModels[char[i].id];
 				let dire = char[i].charState == 9 ? -1 : 1;
 
@@ -8732,7 +8755,7 @@ function draw() {
 						}
 					} else if (
 						char[i].charState >= 7 &&
-						char[i].id < 35 &&
+						char[i].id < 35 && char[i].id !== ROBOTY &&
 						(char[i].justChanged >= 1 || levelTimer == 0)
 					) {
 						setBody(i);
