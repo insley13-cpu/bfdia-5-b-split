@@ -5248,6 +5248,8 @@ function startDeath(i) {
 function endDeath(i) {
 	putDown(i);
 	char[i].temp = 0;
+	char[i].poisonUntil = 0;
+	char[i].ventTicks = 0;
 	if (!quirksMode) char[i].heated = 0;
 	char[i].charState = 1;
 	// OG bug fix

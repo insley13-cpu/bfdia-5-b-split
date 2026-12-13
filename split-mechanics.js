@@ -138,7 +138,7 @@ function thawCharacter(index) {
 }
 
 function canRecoverCharacter(entity) {
-	return entity.charState === 1 && entity.pcharState >= 8 && !entity.poisonedDeath && !entity.poisonUntil && (!isBug(entity) || entity.pcharState >= 9);
+	return entity.charState === 1 && (entity.pcharState >= 9 || (entity.pcharState === 8 && !isBug(entity)));
 }
 
 let davidVoice;
@@ -210,7 +210,6 @@ function updateSplitStatuses() {
 		if (entity.charState < 5 || entity.deathTimer < 30) continue;
 		if (entity.poisonUntil && levelTimer >= entity.poisonUntil) {
 			entity.poisonUntil = 0;
-			entity.poisonedDeath = true;
 			if (entity.frozen) thawCharacter(i);
 			startDeath(i);
 			if (entity.deathTimer < 30) endDeath(i);
