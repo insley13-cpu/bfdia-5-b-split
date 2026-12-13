@@ -151,6 +151,8 @@ function canRecoverCharacter(entity) {
 	return entity.charState === 1 && (entity.pcharState >= 9 || (entity.pcharState === 8 && !isBug(entity)));
 }
 
+let jumpscareAudio;
+
 function activateJumpscare(index) {
 	const david = char[index];
 	if (!david || david.id !== DAVID || david.charState !== 10 || david.deathTimer < 30 ||
@@ -167,6 +169,9 @@ function activateJumpscare(index) {
 			enemy.nextPlanAt = enemy.stunnedUntil;
 		}
 	}
+	jumpscareAudio ??= new Audio('data/david-distorted.mp3?v=2');
+	jumpscareAudio.currentTime = 0;
+	void jumpscareAudio.play().catch(() => {});
 	return true;
 }
 

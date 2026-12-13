@@ -3025,7 +3025,7 @@ function playGame() {
 }
 
 function gameDialogOpen() {
-	return splitSettingsDialog?.open || restartLevelDialog?.open;
+	return splitSettingsDialog?.open || restartLevelDialog?.open || document.getElementById('character-picker').open;
 }
 
 function showGameDialog(dialog) {
@@ -3033,6 +3033,43 @@ function showGameDialog(dialog) {
 	mouseIsDown = pmouseIsDown = false;
 	touchCount = 0;
 	dialog.showModal();
+}
+
+function openCharacterPicker(index) {
+	const dialog = document.getElementById('character-picker');
+	const search = dialog.querySelector('input');
+	const results = dialog.querySelector('.character-results');
+	const noResults = dialog.querySelector('[data-no-results]');
+	const refresh = () => {
+		const query = search.value.trim().toLowerCase();
+		const matches = names.flatMap((name, id) => {
+			if (!charD[id]?.[7] || !name.toLowerCase().includes(query)) return [];
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.textContent = name;
+			button.setAttribute('aria-pressed', String(myLevelChars[1][index][0] === id));
+			button.onclick = () => {
+				const entry = myLevelChars[1][index];
+				setUndo();
+				if (entry[0] !== id) {
+					entry[0] = id;
+					if (entry[3] !== ENEMY_STATE || id >= 35) entry[3] = charD[id][9];
+					resetLCChar(index);
+					resetCharPositions();
+					lcChangesMade = true;
+				}
+				dialog.close();
+			};
+			return [button];
+		});
+		results.replaceChildren(...matches);
+		noResults.hidden = matches.length > 0;
+		results.scrollTop = 0;
+	};
+	search.value = '';
+	search.oninput = refresh;
+	refresh();
+	showGameDialog(dialog);
 }
 
 function openRestartLevelPicker() {
@@ -4031,17 +4068,11 @@ function drawStaticTiles() {
 			for (let i = 0; i < tileShadows[y][x].length; i++) {
 				osctx2.drawImage(svgShadows[tileShadows[y][x][i] - 1], x * 30, y * 30, 30, 30);
 			}
-			const half = halfBlock(thisLevel[y][x]);
-			if (half && tileBorders[y][x].length) {
-				osctx2.save();
-				osctx2.beginPath();
-				osctx2.rect(x * TILE_SIZE, y * TILE_SIZE + half.offset, TILE_SIZE, HALF_TILE_SIZE);
-				osctx2.clip();
+			if (!drawConnectedGroundBorders(osctx2, thisLevel, x, y)) {
+				for (const border of tileBorders[y][x]) {
+					osctx2.drawImage(svgTileBorders[border - 1], x * 30, y * 30, 30, 30);
+				}
 			}
-			for (let i = 0; i < tileBorders[y][x].length; i++) {
-				osctx2.drawImage(svgTileBorders[tileBorders[y][x][i] - 1], x * 30, y * 30, 30, 30);
-			}
-			if (half && tileBorders[y][x].length) osctx2.restore();
 		}
 	}
 }
@@ -4425,7 +4456,6 @@ function drawCutScene() {
 	ctx.fillStyle = '#000000';
 	ctx.textAlign = 'left';
 	ctx.font = '21px Helvetica';
-	ctx.textBaseline = 'top';
 	wrapText(csText, bubLoc.x + textx, bubLoc.y + 4.25, textwidth, 23);
 	ctx.restore();
 	if (cutScene == 2) {
@@ -4798,6 +4828,55 @@ function setAmbientShadow(x, y) {
 			tileShadows[y][x].push(16 + i);
 		}
 	}
+}
+
+// Each bit in a ground tile's mask represents one occupied horizontal band.
+function groundBands(tile, base) {
+	if (tile === base) return 3;
+	const half = halfBlock(tile);
+	if (half?.base !== base) return 0;
+	return half.offset === 0 ? 1 : 2;
+}
+
+function connectedGroundEdges(grid, x, y) {
+	const tile = grid[y][x];
+	const base = halfBlock(tile)?.base ?? tile;
+	if (!HALF_BLOCKS.some(half => half.base === base)) return null;
+	const neighbors = cardinal.map(([dx, dy]) => grid[y + dy]?.[x + dx]);
+	if (!halfBlock(tile) && !neighbors.some(neighbor => halfBlock(neighbor)?.base === base)) return null;
+	const [up, down, left, right] = neighbors.map(neighbor => groundBands(neighbor, base));
+	const own = groundBands(tile, base);
+	const edges = [];
+	for (const band of [1, 2]) {
+		if (!(own & band)) continue;
+		const top = band === 1 ? 0 : HALF_TILE_SIZE;
+		const bottom = top + HALF_TILE_SIZE;
+		const topOpen = band === 1 ? neighbors[0] !== undefined && !(up & 2) : !(own & 1);
+		const bottomOpen = band === 2 ? neighbors[1] !== undefined && !(down & 1) : !(own & 2);
+		const sides = Number(neighbors[2] !== undefined && !(left & band)) * 2 +
+			Number(neighbors[3] !== undefined && !(right & band));
+		const outside = sides + Number(topOpen && band === 1) * 8 + Number(bottomOpen && band === 2) * 4;
+		if (outside) edges.push({mask: outside, top, shift: 0});
+		if (topOpen && band === 2) edges.push({mask: 8, top, shift: top});
+		if (bottomOpen && band === 1) edges.push({mask: 4, top, shift: bottom - TILE_SIZE});
+	}
+	return edges;
+}
+
+function drawConnectedGroundBorders(context, grid, x, y, pixelX = x * TILE_SIZE,
+	pixelY = y * TILE_SIZE, size = TILE_SIZE) {
+	const borders = connectedGroundEdges(grid, x, y);
+	if (borders === null) return false;
+	const zoom = size / TILE_SIZE;
+	for (const {mask, top, shift} of borders) {
+		context.save();
+		context.beginPath();
+		context.rect(pixelX, pixelY + top * zoom, size, size / 2);
+		context.clip();
+		context.drawImage(svgTileBorders[mask - 1], pixelX, pixelY + shift * zoom, size, size);
+		context.restore();
+	}
+	return true;
 }
 
 function setBorder(x, y, s) {
@@ -6287,6 +6366,11 @@ function updateLCtiles() {
 				);
 				osctx3.globalAlpha = 1;
 			}
+		}
+	}
+	for (let y = 0; y < levelHeight; y++) {
+		for (let x = 0; x < levelWidth; x++) {
+			drawConnectedGroundBorders(osctx3, myLevel[1], x, y, tlx + x * scale, tly + y * scale, scale);
 		}
 	}
 }
@@ -9462,33 +9546,7 @@ function draw() {
 					if (charDropdown == -2) charDropdown = -1;
 					if (charDropdown >= 0) {
 						if (charDropdownType == 0) {
-							if (_keysDown[16]) {
-								myLevelChars[1][charDropdown][0]--;
-								if (myLevelChars[1][charDropdown][0] < 0)
-									myLevelChars[1][charDropdown][0] = charD.length - 1;
-								while (charD[myLevelChars[1][charDropdown][0]][7] == 0) {
-									myLevelChars[1][charDropdown][0]--;
-									if (myLevelChars[1][charDropdown][0] < 0)
-										myLevelChars[1][charDropdown][0] = charD.length - 1;
-								}
-							} else {
-								myLevelChars[1][charDropdown][0]++;
-								if (myLevelChars[1][charDropdown][0] > charD.length - 1)
-									myLevelChars[1][charDropdown][0] = 0;
-								while (charD[myLevelChars[1][charDropdown][0]][7] == 0) {
-									myLevelChars[1][charDropdown][0]++;
-									if (myLevelChars[1][charDropdown][0] > charD.length - 1)
-										myLevelChars[1][charDropdown][0] = 0;
-								}
-							}
-							if (myLevelChars[1][charDropdown][3] !== ENEMY_STATE || myLevelChars[1][charDropdown][0] >= 35) {
-								myLevelChars[1][charDropdown][3] = charD[myLevelChars[1][charDropdown][0]][9];
-							}
-							if (myLevelChars[1][charDropdown][3] == 3 || myLevelChars[1][charDropdown][3] == 4) {
-								levelTimer = 0;
-								resetCharPositions();
-							}
-							resetLCChar(charDropdown);
+							openCharacterPicker(charDropdown);
 							charDropdown = -2;
 						} else if (charDropdownType == 1) {
 							ctx.fillStyle = '#ffffff';

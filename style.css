@@ -234,3 +234,16 @@ p{
 #levelpack-path-picker [role="alert"]:empty {
 	display: none;
 }
+.character-results {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: .35rem;
+	margin: .75rem 0;
+	padding: .15rem;
+	max-height: 48vh;
+	overflow: auto;
+}
+
+.character-results button {
+	text-align: left;
+}

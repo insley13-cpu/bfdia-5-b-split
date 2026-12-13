@@ -54,5 +54,12 @@
 		</div>
 	</form>
 </dialog>
+<dialog id="character-picker" class="game-dialog" aria-labelledby="character-picker-title">
+	<h2 id="character-picker-title">Choose Character or Object</h2>
+	<label>Search by name <input type="search" autocomplete="off" autofocus></label>
+	<div class="character-results" aria-label="Search results"></div>
+	<p data-no-results hidden>No matching characters or objects.</p>
+	<form method="dialog" class="dialog-actions"><button>Cancel</button></form>
+</dialog>
 </body>
 </html>
