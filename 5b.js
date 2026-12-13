@@ -3435,7 +3435,7 @@ function drawMenu() {
 	drawMenu0Button('EXPLORE', 665.55, 482.5, false, menuExplore);
 	ctx.font = 'bold 18px Helvetica';
 	drawSimpleButton('Mechanics Test Level', openMechanicsTestLevel, 30, 482, 228, 37, 8,
-		'#ffffff', '#414141', '#595959', '#303030');
+		'#ffffff', '#513477', '#6a4596', '#40305b');
 
 	// let started = true;
 	// if (bfdia5b.data.levelProgress == undefined || bfdia5b.data.levelProgress == 0) {
@@ -3478,10 +3478,10 @@ function drawLevelMapBorder() {
 	if (menuScreen === 2) {
 		ctx.font = 'bold 16px Helvetica';
 		drawSimpleButton('Restart from Level', openRestartLevelPicker, 212, 469, 183, 37, 9,
-			'#ffffff', '#414141', '#595959', '#303030');
+			'#ffffff', '#513477', '#6a4596', '#40305b');
 		if (playingLevelpack && activeSplitPath) {
 			drawSimpleButton('Replay Split', () => playLevel(activeSplitPath.source, true), 36, 469, 160, 37, 9,
-				'#ffffff', '#414141', '#595959', '#303030');
+				'#ffffff', '#513477', '#6a4596', '#40305b');
 		}
 	}
 	//setQual
@@ -3576,14 +3576,14 @@ function drawLevelButtons() {
 	if (showLevelSelect) {
 		ctx.font = 'bold 16px Helvetica';
 		drawSimpleButton('Level Select', menu3Menu, 809, 487, 133, 37, 9,
-			'#ffffff', '#414141', '#595959', '#303030');
+			'#ffffff', '#513477', '#6a4596', '#40305b');
 	} else if (menuScreen === 3 && playMode >= 2) {
 		drawMenu2_3Button(0, 837.5, 486.95, playMode === 3 ? exitExploreLevel : exitTestLevel);
 	}
 	if (splitDoorMessage) {
 		ctx.font = 'bold 18px Helvetica';
 		const width = ctx.measureText(splitDoorMessage).width + 24;
-		ctx.fillStyle = '#303030';
+		ctx.fillStyle = '#29183c';
 		ctx.fillRect((cwidth - width) / 2, 12, width, 36);
 		ctx.fillStyle = '#ffffff';
 		ctx.textAlign = 'center';
@@ -4617,7 +4617,7 @@ function addTileMovieClip(x, y, context) {
 		context.fillStyle = bgid == 9 || bgid == 10 ? '#999999' : '#505050';
 		context.fillRect((x - 1) * 30, (y - 3) * 30, 60, 120);
 		if (t === SPLIT_DOOR) {
-			context.fillStyle = '#BBBBBB';
+			context.fillStyle = '#AA55FF';
 			context.fillRect((x - 1) * 30 + 27, (y - 3) * 30, 6, 120);
 		}
 		for (let i = 0; t === 6 && i < charCount2; i++) {
@@ -6159,7 +6159,7 @@ function updateLCtiles() {
 				osctx3.fillStyle = '#505050';
 				osctx3.fillRect(tlx + (x - 1) * scale, tly + (y - 3) * scale, scale * 2, scale * 4);
 				if (tile === SPLIT_DOOR) {
-					osctx3.fillStyle = '#BBBBBB';
+					osctx3.fillStyle = '#AA55FF';
 					osctx3.fillRect(tlx + (x - 0.1) * scale, tly + (y - 3) * scale, scale * 0.2, scale * 4);
 				}
 			} else if (blockProperties[tile][15] && tile > 0) {
@@ -7740,7 +7740,7 @@ function exploreDrawThumbTile(context, x, y, tile) {
 		context.fillStyle = '#505050';
 		context.fillRect((x - 1) * 30, (y - 3) * 30, 60, 120);
 		if (tile === SPLIT_DOOR) {
-			context.fillStyle = '#BBBBBB';
+			context.fillStyle = '#AA55FF';
 			context.fillRect((x - 1) * 30 + 27, (y - 3) * 30, 6, 120);
 		}
 		// for (let i = 0; i < charCount2; i++) {
@@ -9532,10 +9532,10 @@ function draw() {
 
 					ctx.font = '18px Helvetica';
 					drawSimpleButton('Split Door', selectSplitDoorTile, 675, tabWindowY + 6, 130, 30, 5, '#ffffff',
-						selectedTile === SPLIT_DOOR && tool === 0 ? '#646464' : '#414141', '#595959', '#303030',
+						selectedTile === SPLIT_DOOR && tool === 0 ? '#764ba2' : '#513477', '#6a4596', '#40305b',
 						{alt: 'Select the Split Door brush, then click the grid.'});
 					drawSimpleButton('Destinations', openSplitDoorSettings, 815, tabWindowY + 6, 130, 30, 5, '#ffffff',
-						'#414141', '#595959', '#303030', {alt: 'Set the two destinations for the Split Door.'});
+						'#513477', '#6a4596', '#40305b', {alt: 'Set the two destinations for the Split Door.'});
 
 					ctx.save();
 					ctx.beginPath();
@@ -9906,7 +9906,7 @@ function draw() {
 					// }
 
 					drawSimpleButton(loggedInExploreUser5beamID ? 'Share to Explore' : 'Share to Explore as Guest', shareToExplore, 675, tabWindowY + 210, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
-					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#414141', '#595959', '#303030');
+					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b');
 					drawMenu0Button('EXIT', 846, cheight - 50, false, menuExitLevelCreator, 100);
 					// drawMenu2_3Button(0, 837.5, 486.95, menuExitLevelCreator);
 					break;
