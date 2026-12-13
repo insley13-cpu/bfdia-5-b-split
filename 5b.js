@@ -1888,6 +1888,7 @@ const charModels = [
 	},
 	...Array.from({length: 4}, () => ({
 		charimgmat: {a:1.6,b:0,c:0,d:1.6,tx:0,ty:0},
+		burstmat: {a:0.35,b:0,c:0,d:0.35,tx:0,ty:-4},
 		firemat: {a:0.18,b:0,c:0,d:0.18,tx:0,ty:-4}
 	})),
 	{},
@@ -3038,7 +3039,7 @@ function drawSplitRouteFields() {
 	const [x, y] = form.elements.door.value.split(',').map(Number);
 	const routes = editorSplitRoutes[1]?.find(door => door.x === x && door.y === y)?.routes ?? [];
 	const eligible = [...new Set(myLevelChars[1]
-		.filter(([id, x, y, state]) => names[id] && !isBug({id}) && x >= 0 && y >= 0 && state >= 9)
+		.filter(([id, x, y, state]) => names[id] && x >= 0 && y >= 0 && state >= 9)
 		.map(([id]) => id))];
 	form.querySelector('.split-route').replaceChildren(...eligible.map(id => {
 		const label = document.createElement('label');
@@ -3847,7 +3848,7 @@ function resetLevel() {
 	}
 	charDepths = new Array((charCount + 1) * 2).fill(-1);
 	for (let i = 0; i < charCount; i++) charDepths[i * 2] = Math.floor(charCount - i - 1);
-	control = branchControl < 0 ? char.findIndex(entity => entity.charState === 10 && !isBug(entity)) : branchControl;
+	control = branchControl < 0 ? char.findIndex(entity => entity.charState === 10) : branchControl;
 	if (control >= 0) swapDepths(control, charCount * 2);
 	else control = 10000;
 	charDepth = levelWidth * levelHeight + charCount * 2;
@@ -5256,7 +5257,7 @@ function endDeath(i) {
 		charsAtEnd--;
 		char[i].atEnd = false;
 	}
-	if (!isBug(char[i]) && char[i].pcharState !== ENEMY_STATE) {
+	if ((!isBug(char[i]) || char[i].pcharState >= 9) && char[i].pcharState !== ENEMY_STATE) {
 		deathCount++;
 		saveGame();
 	}
@@ -8471,7 +8472,7 @@ function draw() {
 						}
 						qPress = true;
 					} else qPress = false;
-					if (_keysDown[32]) {
+					if (_keysDown[32] && !isBug(char[control])) {
 						if (
 							(char[control].onob || char[control].submerged == 3) &&
 							char[control].landTimer > 2 &&
@@ -8516,8 +8517,10 @@ function draw() {
 					}
 
 					char[i].applyForces(char[i].weight2, control == i, jumpPower * 0.7);
-					if (isBug(char[i])) steerBug(char[i]);
-					else if (char[i].charState === ENEMY_STATE) steerEnemy(char[i]);
+					if (isBug(char[i])) {
+						if (isEnemy(char[i])) steerBug(char[i]);
+						else steerPlayableBug(i);
+					} else if (char[i].charState === ENEMY_STATE) steerEnemy(char[i]);
 					if (char[i].deathTimer >= 30) char[i].charMove();
 					if (char[i].id == 3) {
 						if (char[i].temp > 50) {
@@ -8939,7 +8942,7 @@ function draw() {
 					if (char[i].y > levelHeight * 30 + 160 && char[i].charState >= 7) {
 						startDeath(i);
 					}
-					if (char[i].charState == 10 && !isBug(char[i]) && char[i].justChanged >= 1) {
+					if (char[i].charState == 10 && char[i].justChanged >= 1) {
 						if (
 							Math.abs(char[i].x - locations[0] * 30) <= 30 &&
 							Math.abs(char[i].y - (locations[1] * 30 + 10)) <= 50
@@ -11580,7 +11583,7 @@ class Character {
 		this.carriedBy = 200;
 		this.landTimer = 200;
 		this.deathTimer = 30;
-		this.charState = isBug(this) ? 8 : tcharState;
+		this.charState = tcharState;
 		this.standingOn = -1;
 		this.stoodOnBy = [];
 		this.w = tw;

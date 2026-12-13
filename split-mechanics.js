@@ -17,7 +17,8 @@ function isBug(entity) {
 }
 
 function isEnemy(entity) {
-	return isBug(entity) || entity.charState === ENEMY_STATE;
+	// Older level files used NPC for bugs before the Enemy option was added.
+	return entity.charState === ENEMY_STATE || (isBug(entity) && entity.charState === 8);
 }
 
 function isIceBug(entity) {
@@ -87,6 +88,7 @@ function standingHeight(rider) {
 function characterMovePower(entity) {
 	if (entity.id === ROBOTY) return power * 0.35;
 	if (entity.id === DAVID) return power * 1.1;
+	if (isBug(entity)) return power * 0.6;
 	return power;
 }
 
@@ -136,7 +138,7 @@ function thawCharacter(index) {
 }
 
 function canRecoverCharacter(entity) {
-	return entity.charState === 1 && entity.pcharState >= 8 && !entity.poisonedDeath && !entity.poisonUntil && !isBug(entity);
+	return entity.charState === 1 && entity.pcharState >= 8 && !entity.poisonedDeath && !entity.poisonUntil && (!isBug(entity) || entity.pcharState >= 9);
 }
 
 let davidVoice;
@@ -168,7 +170,7 @@ function activateJumpscare(index) {
 	david.h = 82.5;
 	david.justChanged = 2;
 	for (const enemy of char) {
-		if (!isBug(enemy) || enemy.charState === 1 || enemy.deathTimer < 30) continue;
+		if (!isBug(enemy) || !isEnemy(enemy) || enemy.deathTimer < 30) continue;
 		if (Math.hypot(enemy.x - david.x, enemy.y - david.y) <= 3 * TILE_SIZE) {
 			enemy.stunnedUntil = levelTimer + 2 * GAME_TICKS_PER_SECOND;
 			enemy.vx = 0;
@@ -252,17 +254,19 @@ function steerEnemy(enemy) {
 }
 
 function updateEnemyContacts() {
-	for (const enemy of char) {
-		if (!isEnemy(enemy) || enemy.frozen || enemy.charState < 7 || enemy.deathTimer < 30 ||
-			levelTimer < enemy.stunnedUntil) continue;
+	for (const attacker of char) {
+		const hostile = isEnemy(attacker);
+		if ((!hostile && !(isBug(attacker) && attacker.charState === 10)) ||
+			attacker.frozen || attacker.deathTimer < 30 || levelTimer < attacker.stunnedUntil) continue;
 		for (let i = 0; i < charCount; i++) {
 			const target = char[i];
-			if (target.charState !== 10 || isEnemy(target) || target.deathTimer < 30 ||
-				Math.abs(target.x - enemy.x) >= target.w + enemy.w ||
-				target.y <= enemy.y - enemy.h || enemy.y <= target.y - target.h) continue;
-			if (isIceBug(enemy)) {
+			const opponent = hostile ? target.charState === 10 : isEnemy(target);
+			if (!opponent || target.deathTimer < 30 ||
+				Math.abs(target.x - attacker.x) >= target.w + attacker.w ||
+				target.y <= attacker.y - attacker.h || attacker.y <= target.y - target.h) continue;
+			if (isIceBug(attacker)) {
 				if (!somewhereHeated(i)) freezeCharacter(i);
-			} else if (!isBug(enemy)) {
+			} else if (!isBug(attacker)) {
 				startDeath(i);
 			} else if (!target.poisonUntil) target.poisonUntil = levelTimer + GAME_TICKS_PER_SECOND;
 		}
@@ -366,7 +370,7 @@ function steerBug(bug) {
 		Math.abs(bug.x - bug.bugPlan.x) < 0.01 && Math.abs(bug.y - bug.bugPlan.y) < 0.01)) {
 		let nearest = Infinity;
 		for (const target of char) {
-			if (target.charState !== 10 || isBug(target) || target.deathTimer < 30) continue;
+			if (target.charState !== 10 || target.deathTimer < 30) continue;
 			const distance = Math.hypot(bug.x - target.x, bug.y - target.y);
 			if (distance < nearest && enemySeesCharacter(bug, target)) {
 				bug.bugTarget = target;
@@ -391,6 +395,30 @@ function steerBug(bug) {
 			bug.vy = Math.max(dy, -speed);
 		}
 	} else if (bug.bugPlan.ontoLedge && Math.abs(dy) < 0.01) {
+		bug.vy = 0;
+	}
+}
+
+function steerPlayableBug(index) {
+	const bug = char[index];
+	const previousWall = bug.climbWallSide;
+	bug.climbWallSide = 0;
+	if (bug.charState !== 10 || bug.deathTimer < 30 || ifCarried(index)) return;
+	const speed = power * 4 * 0.6;
+	bug.vx = Math.max(-speed, Math.min(speed, bug.vx));
+	if (index !== control || !_keysDown[38]) return;
+
+	const side = crawlWallSide(bug.x, bug.y);
+	if (side) {
+		if (bug.standingOn >= 0) fallOff(index);
+		const edge = Math.floor((bug.y - 0.01) / TILE_SIZE) * TILE_SIZE;
+		bug.climbWallSide = side;
+		bug.onob = false;
+		bug.vx = 0;
+		bug.vy = Math.max(-speed, edge - bug.y);
+	} else if (previousWall && _keysDown[previousWall < 0 ? 37 : 39]) {
+		// Step onto the ledge before gravity resumes.
+		bug.vx = previousWall * speed;
 		bug.vy = 0;
 	}
 }
@@ -554,7 +582,7 @@ function getPackCast(spawns, arrival) {
 	for (const spawn of spawns) {
 		const [id, x, , y, , state] = spawn;
 		if (playingLevelpack && (x < 0 || y < 0)) continue;
-		const isPartyMember = id < 35 && !isBug({id}) && (state >= 9 || state === 1);
+		const isPartyMember = id < 35 && (state >= 9 || state === 1);
 		if (isPartyMember && arrival?.excluded?.includes(id)) continue;
 		const dead = isPartyMember && arrival?.dead?.includes(id);
 		cast.push({spawn, state: dead ? 1 : state});
