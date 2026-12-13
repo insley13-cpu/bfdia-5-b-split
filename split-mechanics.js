@@ -141,33 +141,12 @@ function canRecoverCharacter(entity) {
 	return entity.charState === 1 && (entity.pcharState >= 9 || (entity.pcharState === 8 && !isBug(entity)));
 }
 
-let davidVoice;
-
-function prepareDavidVoice() {
-	davidVoice = new Audio('data/david-distorted.mp3?v=2');
-	davidVoice.preload = 'auto';
-	davidVoice.volume = 0.9;
-}
-
-function playDavidVoice() {
-	if (!davidVoice) prepareDavidVoice();
-	davidVoice.currentTime = 0;
-	void davidVoice.play().catch(() => {
-		if (!window.speechSynthesis) return;
-		const fallback = new SpeechSynthesisUtterance('AW, SERIOUSLY?!');
-		fallback.pitch = 0.55;
-		window.speechSynthesis.speak(fallback);
-	});
-}
-
 function activateJumpscare(index) {
 	const david = char[index];
 	if (!david || david.id !== DAVID || david.charState !== 10 || david.deathTimer < 30 ||
 		levelTimer < david.scareReadyAt) return false;
 	david.scareReadyAt = levelTimer + 5 * GAME_TICKS_PER_SECOND;
 	david.scareEndsAt = levelTimer + 30;
-	david.w = 18.75;
-	david.h = 82.5;
 	david.justChanged = 2;
 	for (const enemy of char) {
 		if (!isBug(enemy) || !isEnemy(enemy) || enemy.deathTimer < 30) continue;
@@ -178,7 +157,6 @@ function activateJumpscare(index) {
 			enemy.nextPlanAt = enemy.stunnedUntil;
 		}
 	}
-	playDavidVoice();
 	return true;
 }
 
@@ -217,8 +195,6 @@ function updateSplitStatuses() {
 		}
 		if (entity.id === DAVID && entity.scareEndsAt && levelTimer >= entity.scareEndsAt) {
 			entity.scareEndsAt = 0;
-			entity.w = 15;
-			entity.h = 75;
 			entity.justChanged = 2;
 		}
 		const inHeat = (entity.frozen || entity.id === ROBOTY || isIceBug(entity)) && somewhereHeated(i);
@@ -497,14 +473,15 @@ function drawDavid(ctx, david) {
 	if (Math.abs(david.vx) > 0.1) david.facingRight = david.vx > 0;
 	const angry = !!david.scareEndsAt;
 	const image = angry ? davidScareReference : davidNormalReference;
-	const width = david.w * 2 * (angry ? 2.05 : 1);
+	// The scare image includes sparks around the same-sized character.
+	const artWidth = david.w * 2 * (angry ? 2.05 : 1);
 	const cropY = angry ? Math.round(image.height * 0.01) : 0;
 	const cropBottom = angry ? Math.round(image.height * 0.96) : image.height;
 	ctx.save();
 	// Both reference poses face left before mirroring.
 	if (david.facingRight) ctx.scale(-1, 1);
 	ctx.drawImage(image, 0, cropY, image.width, cropBottom - cropY,
-		-width / 2, -david.h, width, david.h);
+		-artWidth / 2, -david.h, artWidth, david.h);
 	ctx.restore();
 }
 

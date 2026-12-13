@@ -8218,7 +8218,6 @@ function setup() {
 	setupSplitDoorSettings();
 	setupRestartLevelPicker();
 	setupLevelpackPathPicker();
-	prepareDavidVoice();
 	osc1 = document.createElement('canvas');
 	osc1.width = cwidth;
 	osc1.height = cheight;
