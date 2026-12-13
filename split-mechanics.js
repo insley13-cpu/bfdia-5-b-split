@@ -476,9 +476,8 @@ async function makeBugSprite(id) {
 		for (let i = 0; i < pixels.data.length; i += 4) {
 			const [red, green, blue] = pixels.data.subarray(i, i + 3);
 			if (id === FIRST_BUG && red > 95 && red > Math.max(green, blue) * 1.35) {
-				pixels.data[i] = red * 0.68;
-				pixels.data[i + 1] = green + 25;
-				pixels.data[i + 2] = red * 0.9;
+				const gray = 95 + red * 0.43;
+				pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = gray;
 			} else if (id === LAST_BUG && blue > red + 12) {
 				const light = 165 + blue * 0.31;
 				pixels.data[i] = light;
@@ -511,7 +510,7 @@ function drawDavid(ctx, david) {
 
 function drawSplitCharacterEffects(ctx, entity) {
 	if (entity.poisonUntil) {
-		ctx.fillStyle = '#a740bd';
+		ctx.fillStyle = '#b0b0b0';
 		ctx.beginPath();
 		ctx.arc(entity.x, entity.y - entity.h - 6, 4, 0, Math.PI * 2);
 		ctx.fill();

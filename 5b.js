@@ -2124,7 +2124,7 @@ let deletingMyLevels = false;
 let levelToDelete;
 let levelToOpen;
 let levelpackAddScreen = false;
-let levelpackAddDialog;
+let levelpackPathForm;
 let pendingLevelpackAdd;
 let levelpackCreatorPage = 0;
 let levelpackCreatorPageCount;
@@ -2631,6 +2631,7 @@ function openAddLevelsToLevelpackScreen() {
 	levelpackAddScreen = true;
 	myLevelsTab = 0;
 	setMyLevelsPage(0);
+	selectLevelForPack();
 }
 
 function readPackLevelInfo(data) {
@@ -2652,14 +2653,14 @@ function readPackLevelInfo(data) {
 	return {title, playable, doors};
 }
 
-function openLevelpackPathPicker(id) {
+function selectLevelForPack(id) {
 	const pack = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack];
 	const level = lcSavedLevels['l' + id];
-	if (!pack || !level) return;
+	if (!pack || (id !== undefined && !level)) return;
 	const sections = pack.levels.map(id => readPackLevelInfo(lcSavedLevels['l' + id]?.data));
 	const titles = sections.map(({title}) => title);
-	const candidate = readPackLevelInfo(level.data);
-	const title = candidate.title.trim();
+	const candidate = level && readPackLevelInfo(level.data);
+	const title = candidate?.title.trim();
 	const isDestination = sections.some(({doors}) =>
 		doors.some(({routes}) => routes.some(route => route.destination === title)));
 	const alreadyInPack = titles.some(name => name.trim() === title);
@@ -2676,45 +2677,54 @@ function openLevelpackPathPicker(id) {
 						(level, character) => sections[level].playable.has(character), siblingRoutes);
 					if (!path && !isDestination) continue;
 					const label = names[route.character] + '’s path from ' + (source + 1) + '. ' + sourceTitle + doorLabel;
-					placements.push({label, index: path?.end ?? pack.levels.length});
+					placements.push({key: [source, x, y, route.character].join(':'), label, index: path?.end ?? pack.levels.length});
 				}
 			}
 		});
-		if (!isDestination) placements.push({label: 'End of pack', index: pack.levels.length});
+		if (!isDestination) placements.push({key: 'pack-end', label: 'End of pack', index: pack.levels.length});
 	}
 
+	const select = levelpackPathForm.elements.path;
+	const previousPath = level && select.value;
 	pendingLevelpackAdd = {packId: lcCurrentSavedLevelpack, id, placements};
-	const form = levelpackAddDialog.querySelector('form');
 	const placeholder = new Option('Choose a path', '', true, true);
 	placeholder.disabled = true;
-	form.elements.path.replaceChildren(placeholder, ...placements.map(({label}, i) => new Option(label, i)));
-	if (placements.length === 1) form.elements.path.value = '0';
-	form.elements.path.disabled = !placements.length;
-	form.querySelector('button[type="submit"]').disabled = !placements.length;
-	levelpackAddDialog.querySelector('[data-level-title]').textContent = level.title;
-	form.querySelector('[role="alert"]').textContent = placements.length ? '' : alreadyInPack ?
+	select.replaceChildren(placeholder, ...placements.map(({key, label}) => new Option(label, key)));
+	if (placements.some(({key}) => key === previousPath)) select.value = previousPath;
+	else if (placements.length === 1) select.value = placements[0].key;
+	select.disabled = !placements.length;
+	const levelTitle = levelpackPathForm.querySelector('[data-level-title]');
+	levelTitle.textContent = level?.title ?? 'Choose a level below';
+	levelTitle.title = level?.title ?? '';
+	levelpackPathForm.querySelector('[role="alert"]').textContent = placements.length ? '' : alreadyInPack ?
 		'A Split Door destination needs a unique level name.' :
 		'Make the assigned character playable in this level before adding it as their destination.';
-	showGameDialog(levelpackAddDialog);
+	updateLevelpackAddButton();
+}
+
+function updateLevelpackAddButton() {
+	levelpackPathForm.querySelector('button').disabled =
+		pendingLevelpackAdd?.id === undefined || !levelpackPathForm.elements.path.value;
 }
 
 function setupLevelpackPathPicker() {
-	levelpackAddDialog = document.getElementById('levelpack-path-picker');
-	const form = levelpackAddDialog.querySelector('form');
-	form.addEventListener('submit', event => {
+	levelpackPathForm = document.getElementById('levelpack-path-picker');
+	for (const eventName of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'touchcancel',
+		'touchmove', 'keydown', 'keyup']) {
+		levelpackPathForm.addEventListener(eventName, event => event.stopPropagation());
+	}
+	levelpackPathForm.elements.path.addEventListener('change', updateLevelpackAddButton);
+	levelpackPathForm.addEventListener('submit', event => {
 		event.preventDefault();
-		const choice = form.elements.path.value;
-		if (choice === '' || !pendingLevelpackAdd) return;
+		if (!pendingLevelpackAdd || pendingLevelpackAdd.id === undefined || !levelpackAddScreen) return;
 		const {packId, id, placements} = pendingLevelpackAdd;
-		const placement = placements[Number(choice)];
-		if (!placement || !levelpackAddScreen || packId !== lcCurrentSavedLevelpack) return;
+		const placement = placements.find(({key}) => key === levelpackPathForm.elements.path.value);
+		if (!placement || packId !== lcCurrentSavedLevelpack) return;
 		lcSavedLevelpacks['l' + packId].levels.splice(placement.index, 0, id);
 		saveMyLevelpacks();
-		levelpackAddDialog.close();
+		pendingLevelpackAdd = null;
 		openMyLevelpack(packId, Math.floor(placement.index / 8));
 	});
-	form.querySelector('[data-cancel]').onclick = () => levelpackAddDialog.close();
-	levelpackAddDialog.addEventListener('close', () => { pendingLevelpackAdd = null; });
 }
 
 function gotoExploreLevelPage(locOnPage) {
@@ -2986,7 +2996,7 @@ function playGame() {
 }
 
 function gameDialogOpen() {
-	return splitSettingsDialog?.open || restartLevelDialog?.open || levelpackAddDialog?.open;
+	return splitSettingsDialog?.open || restartLevelDialog?.open;
 }
 
 function showGameDialog(dialog) {
@@ -3425,7 +3435,7 @@ function drawMenu() {
 	drawMenu0Button('EXPLORE', 665.55, 482.5, false, menuExplore);
 	ctx.font = 'bold 18px Helvetica';
 	drawSimpleButton('Mechanics Test Level', openMechanicsTestLevel, 30, 482, 228, 37, 8,
-		'#ffffff', '#513477', '#6a4596', '#40305b');
+		'#ffffff', '#414141', '#595959', '#303030');
 
 	// let started = true;
 	// if (bfdia5b.data.levelProgress == undefined || bfdia5b.data.levelProgress == 0) {
@@ -3468,10 +3478,10 @@ function drawLevelMapBorder() {
 	if (menuScreen === 2) {
 		ctx.font = 'bold 16px Helvetica';
 		drawSimpleButton('Restart from Level', openRestartLevelPicker, 212, 469, 183, 37, 9,
-			'#ffffff', '#513477', '#6a4596', '#40305b');
+			'#ffffff', '#414141', '#595959', '#303030');
 		if (playingLevelpack && activeSplitPath) {
 			drawSimpleButton('Replay Split', () => playLevel(activeSplitPath.source, true), 36, 469, 160, 37, 9,
-				'#ffffff', '#513477', '#6a4596', '#40305b');
+				'#ffffff', '#414141', '#595959', '#303030');
 		}
 	}
 	//setQual
@@ -3566,14 +3576,14 @@ function drawLevelButtons() {
 	if (showLevelSelect) {
 		ctx.font = 'bold 16px Helvetica';
 		drawSimpleButton('Level Select', menu3Menu, 809, 487, 133, 37, 9,
-			'#ffffff', '#513477', '#6a4596', '#40305b');
+			'#ffffff', '#414141', '#595959', '#303030');
 	} else if (menuScreen === 3 && playMode >= 2) {
 		drawMenu2_3Button(0, 837.5, 486.95, playMode === 3 ? exitExploreLevel : exitTestLevel);
 	}
 	if (splitDoorMessage) {
 		ctx.font = 'bold 18px Helvetica';
 		const width = ctx.measureText(splitDoorMessage).width + 24;
-		ctx.fillStyle = '#29183c';
+		ctx.fillStyle = '#303030';
 		ctx.fillRect((cwidth - width) / 2, 12, width, 36);
 		ctx.fillStyle = '#ffffff';
 		ctx.textAlign = 'center';
@@ -4607,7 +4617,7 @@ function addTileMovieClip(x, y, context) {
 		context.fillStyle = bgid == 9 || bgid == 10 ? '#999999' : '#505050';
 		context.fillRect((x - 1) * 30, (y - 3) * 30, 60, 120);
 		if (t === SPLIT_DOOR) {
-			context.fillStyle = '#AA55FF';
+			context.fillStyle = '#BBBBBB';
 			context.fillRect((x - 1) * 30 + 27, (y - 3) * 30, 6, 120);
 		}
 		for (let i = 0; t === 6 && i < charCount2; i++) {
@@ -6149,7 +6159,7 @@ function updateLCtiles() {
 				osctx3.fillStyle = '#505050';
 				osctx3.fillRect(tlx + (x - 1) * scale, tly + (y - 3) * scale, scale * 2, scale * 4);
 				if (tile === SPLIT_DOOR) {
-					osctx3.fillStyle = '#AA55FF';
+					osctx3.fillStyle = '#BBBBBB';
 					osctx3.fillRect(tlx + (x - 0.1) * scale, tly + (y - 3) * scale, scale * 0.2, scale * 4);
 				}
 			} else if (blockProperties[tile][15] && tile > 0) {
@@ -7546,7 +7556,7 @@ function drawExploreLevel(x, y, i, levelType, pageType) {
 		else ctx.fillStyle = '#404040';
 		if (mousePressedLastFrame && onRect(lastClickX, lastClickY, x, y, 208, 155)) {
 			if (pageType == 2) {
-				if (levelpackAddScreen) openLevelpackPathPicker(explorePageLevels[i].id);
+				if (levelpackAddScreen) selectLevelForPack(explorePageLevels[i].id);
 				else if (deletingMyLevels) openLevelDeletePopUp(i);
 				else {
 					if (levelType == 0) lslilcPopUp(i);
@@ -7564,6 +7574,11 @@ function drawExploreLevel(x, y, i, levelType, pageType) {
 	ctx.beginPath();
 	ctx.roundRect(x, y, 208, 155, 3);
 	ctx.fill();
+	if (pageType === 2 && levelpackAddScreen && pendingLevelpackAdd?.id === thisExploreLevel.id) {
+		ctx.strokeStyle = '#d0d0d0';
+		ctx.lineWidth = 2;
+		ctx.strokeRect(x + 1, y + 1, 206, 153);
+	}
 	// ctx.fillStyle = '#cccccc';
 	// ctx.fillRect(x+8, y+8, 192, 108);
 	if (levelType == 0) ctx.drawImage(thumbs[i], x + 8, y + 8, 192, 108);
@@ -7725,7 +7740,7 @@ function exploreDrawThumbTile(context, x, y, tile) {
 		context.fillStyle = '#505050';
 		context.fillRect((x - 1) * 30, (y - 3) * 30, 60, 120);
 		if (tile === SPLIT_DOOR) {
-			context.fillStyle = '#AA55FF';
+			context.fillStyle = '#BBBBBB';
 			context.fillRect((x - 1) * 30 + 27, (y - 3) * 30, 6, 120);
 		}
 		// for (let i = 0; i < charCount2; i++) {
@@ -8293,6 +8308,10 @@ function setup() {
 }
 
 function draw() {
+	const showPathPicker = menuScreen === 10 && levelpackAddScreen;
+	if (levelpackPathForm && levelpackPathForm.hidden === showPathPicker) {
+		levelpackPathForm.hidden = !showPathPicker;
+	}
 	if (gameDialogOpen()) return;
 	let charDropdownY;
 	let x;
@@ -9514,10 +9533,10 @@ function draw() {
 
 					ctx.font = '18px Helvetica';
 					drawSimpleButton('Split Door', selectSplitDoorTile, 675, tabWindowY + 6, 130, 30, 5, '#ffffff',
-						selectedTile === SPLIT_DOOR && tool === 0 ? '#764ba2' : '#513477', '#6a4596', '#40305b',
+						selectedTile === SPLIT_DOOR && tool === 0 ? '#646464' : '#414141', '#595959', '#303030',
 						{alt: 'Select the Split Door brush, then click the grid.'});
 					drawSimpleButton('Destinations', openSplitDoorSettings, 815, tabWindowY + 6, 130, 30, 5, '#ffffff',
-						'#513477', '#6a4596', '#40305b', {alt: 'Set the two destinations for the Split Door.'});
+						'#414141', '#595959', '#303030', {alt: 'Set the two destinations for the Split Door.'});
 
 					ctx.save();
 					ctx.beginPath();
@@ -9888,7 +9907,7 @@ function draw() {
 					// }
 
 					drawSimpleButton(loggedInExploreUser5beamID ? 'Share to Explore' : 'Share to Explore as Guest', shareToExplore, 675, tabWindowY + 210, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
-					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b');
+					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#414141', '#595959', '#303030');
 					drawMenu0Button('EXIT', 846, cheight - 50, false, menuExitLevelCreator, 100);
 					// drawMenu2_3Button(0, 837.5, 486.95, menuExitLevelCreator);
 					break;

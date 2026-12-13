@@ -13,13 +13,20 @@
 	<meta name="theme-color" content="#c92b20">
 	<meta name="twitter:card" content="summary_large_image">
 	<link rel="shortcut icon" type="image/x-icon" href="./visuals/blocks/b0001.svg" />
-	<link rel="stylesheet" href="style.css?v=pack-recovery-1" type="text/css"/>
-	<script src="split-mechanics.js?v=keep-level-cast-1"></script>
-	<script src="5b.js?v=choose-character-path-1"></script>
+	<link rel="stylesheet" href="style.css?v=inline-gray-path-1" type="text/css"/>
+	<script src="split-mechanics.js?v=inline-gray-path-1"></script>
+	<script src="5b.js?v=inline-gray-path-1"></script>
 </head>
 <body style="overflow:hidden;">
 <div id="center">
 	<div id="hide-contenteditable"><canvas width="960" height="540" id="cnv" contenteditable="false"></canvas></div>
+	<form id="levelpack-path-picker" aria-label="Add Level to Path" hidden>
+		<div data-level-title>Choose a level below</div>
+		<label for="levelpack-path">Path</label>
+		<select id="levelpack-path" name="path" required></select>
+		<button type="submit" disabled>Add Level</button>
+		<p role="alert"></p>
+	</form>
 	<p class="bottomtext">An HTML5 port of Cary Huang's <a href="https://bfdi.tv/5b/">BFDIA 5b</a>. Explore is powered by <a href="https://5beam.zelo.dev/">Zelo101's 5beam</a>.</p>
 </div>
 <dialog id="split-settings" class="game-dialog" aria-labelledby="split-settings-title">
@@ -44,19 +51,6 @@
 		<div class="dialog-actions">
 			<button value="cancel" formnovalidate>Cancel</button>
 			<button value="restart">Restart</button>
-		</div>
-	</form>
-</dialog>
-<dialog id="levelpack-path-picker" class="game-dialog" aria-labelledby="levelpack-path-title">
-	<h2 id="levelpack-path-title">Add Level to Path</h2>
-	<p data-level-title></p>
-	<form>
-		<label for="levelpack-path">Path</label>
-		<select id="levelpack-path" name="path" required autofocus></select>
-		<p role="alert"></p>
-		<div class="dialog-actions">
-			<button type="button" data-cancel>Cancel</button>
-			<button type="submit">Add Level</button>
 		</div>
 	</form>
 </dialog>
