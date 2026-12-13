@@ -1,0 +1,517 @@
+// The editor reserves stable IDs for these entities. Physics values marked
+// provisional in the design live here so they can be tuned without changing saves.
+const DORA = 15;
+const BOTTLE = 16;
+const BOMBY = 17;
+const BELL = 19;
+const BLACK_HOLE = 22;
+const TEARDROP = 23;
+const STAPY = 24;
+const FOLDY = 25;
+const GLASS_CRATE = 55;
+const ICE_BLOCK = 56;
+const BREAKABLE_GROUND = 142;
+
+const UPDATE2_ENTITIES = new Map([
+	[15, {name:'Dora', width:1, height:2.5, weight:0.32, speed:1.8, jump:2, color:'#be8e64'}],
+	[16, {name:'Bottle', width:2, height:3, weight:0.12, speed:1, jump:2.5, color:'#a5d9de'}],
+	[17, {name:'Bomby', width:3, height:3, weight:0.9, speed:0.8, jump:2, color:'#414854'}],
+	[18, {name:'Grassy', width:1.5, height:1.5, weight:0.10, speed:1.2, jump:3, color:'#82bb52'}],
+	[19, {name:'Bell', width:2, height:2, weight:0.38, speed:1, arms:false, color:'#d7ce85'}],
+	[20, {name:'Coiny', width:2, height:2, weight:0.36, speed:1.2, jump:2.5, color:'#cb874f'}],
+	[21, {name:'Pin', width:2, height:3, weight:0.36, speed:1, jump:2.5, color:'#dc6475'}],
+	[22, {name:'Black Hole', width:3, height:3, weight:9, speed:0.7, color:'#504482'}],
+	[23, {name:'Teardrop', width:2, height:2, weight:0.3, speed:1.2, jump:2.5, color:'#4992cb'}],
+	[24, {name:'Stapy', width:3, height:2.5, weight:1.1, speed:0.8, jump:2, color:'#a65f55'}],
+	[25, {name:'Foldy', width:2, height:2.5, weight:0.06, speed:1.1, arms:false, color:'#a3ce7c'}],
+	[GLASS_CRATE, {name:'Glass Crate', width:1.5, height:1.5, weight:0.22, color:'#bff4ff', object:true}],
+	[ICE_BLOCK, {name:'Ice Block', width:1.5, height:1.5, weight:0.35, color:'#70cefa', object:true}],
+]);
+const UPDATE2_TUNING = {
+	glassDrop: 5,
+	iceMeltSeconds: 3,
+	bombyIgnitionSeconds: 0.5,
+	blackHolePull: 0.22,
+	bottleFullWeight: 0.48,
+};
+
+function initializeUpdate2Entities() {
+	for (const [id, spec] of UPDATE2_ENTITIES) {
+		const h = spec.height * TILE_SIZE;
+		const w = spec.width * TILE_SIZE;
+		names[id] = spec.name;
+		charD[id] = [w / 2, h, spec.weight, Math.min(h, 31), id === BOTTLE ? charD[2][4] : 0.8, false, 1.7, 1,
+			!spec.object && spec.arms !== false, spec.object ? 6 : 10];
+		const portraitScale = Math.min(1, 30 / Math.max(w, h));
+		charModels[id] = {
+			defaultExpr:0, mouthType:0,
+			charimgmat:{a:portraitScale,b:0,c:0,d:portraitScale,tx:0,ty:0},
+			burstmat:{a:1,b:0,c:0,d:1,tx:0,ty:-h/2},
+		};
+	}
+}
+
+function makeUpdate2Sprite(id) {
+	const spec = UPDATE2_ENTITIES.get(id);
+	const canvas = document.createElement('canvas');
+	canvas.width = spec.width * TILE_SIZE * scaleFactor;
+	canvas.height = spec.height * TILE_SIZE * scaleFactor;
+	const ctx = canvas.getContext('2d');
+	ctx.scale(canvas.width / 100, canvas.height / 100);
+	ctx.lineWidth = 5;
+	ctx.strokeStyle = '#28313a';
+	ctx.fillStyle = spec.color;
+	ctx.beginPath();
+	if (id === BOMBY || id === BLACK_HOLE || id === 20) ctx.ellipse(50, 52, 45, 43, 0, 0, Math.PI * 2);
+	else if (id === TEARDROP || id === FOLDY || id === 21) {
+		ctx.moveTo(50, 5);
+		ctx.lineTo(96, 73);
+		ctx.lineTo(67, 96);
+		ctx.lineTo(20, 91);
+		ctx.lineTo(6, 65);
+		ctx.closePath();
+	} else ctx.roundRect(4, 4, 92, 92, id === STAPY ? 18 : 10);
+	if (id === GLASS_CRATE || id === BOTTLE) ctx.globalAlpha = 0.48;
+	ctx.fill();
+	ctx.globalAlpha = 1;
+	ctx.stroke();
+	if (spec.object) {
+		ctx.strokeStyle = '#e7fcff';
+		ctx.beginPath();
+		ctx.moveTo(19, 45);
+		ctx.lineTo(44, 18);
+		ctx.moveTo(56, 35);
+		ctx.lineTo(77, 14);
+		ctx.stroke();
+	} else {
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.font = 'bold 42px sans-serif';
+		ctx.fillStyle = id === BOMBY || id === BLACK_HOLE ? '#fff' : '#202b32';
+		ctx.fillText(spec.name === 'Black Hole' ? 'BH' : spec.name[0], 50, 55);
+	}
+	return canvas;
+}
+
+function drawUpdate2Entity(context, entity) {
+	if (entity.id === BELL && entity.rope?.length) {
+		context.beginPath();
+		context.moveTo(...entity.rope[0]);
+		for (const point of entity.rope.slice(1)) context.lineTo(...point);
+		context.strokeStyle = '#2f2b37';
+		context.lineWidth = TILE_SIZE * 0.1;
+		context.stroke();
+	}
+	context.drawImage(svgChars[entity.id], entity.x - entity.w, entity.y - entity.h, entity.w * 2, entity.h);
+	if (entity.filled) {
+		context.fillStyle = '#298bc4a0';
+		context.fillRect(entity.x - entity.w * .85, entity.y - entity.h * .46, entity.w * 1.7, entity.h * .38);
+	}
+	if (entity.fuseUntil) {
+		context.fillStyle = '#ff9735';
+		context.beginPath();
+		context.arc(entity.x + 8, entity.y - entity.h + 5, 5, 0, Math.PI * 2);
+		context.fill();
+	}
+}
+
+function inLiquid(entity, tile) {
+	return forOverlappingTiles(entity.x, entity.y, entity.w, entity.h, id => id === tile);
+}
+
+function isLava(tile) {
+	return tile === 103;
+}
+
+function movesFreely(entity) {
+	return (entity.id === BELL || entity.id === BLACK_HOLE) && !entity.frozen;
+}
+
+function changeBottleFill(index) {
+	const entity = char[index];
+	const inWater = inLiquid(entity, 130);
+	if (!entity.filled && !inWater) return false;
+	entity.filled = !entity.filled;
+	const weight = entity.filled ? UPDATE2_TUNING.bottleFullWeight : UPDATE2_ENTITIES.get(BOTTLE).weight;
+	const delta = weight - entity.weight;
+	entity.weight = weight;
+	entity.weight2 += delta;
+	rippleWeight(index, Math.abs(delta), Math.sign(delta));
+	if (ifCarried(index)) {
+		const carrier = entity.carriedBy;
+		char[carrier].weight2 += delta;
+		rippleWeight(carrier, Math.abs(delta), Math.sign(delta));
+	}
+	if (!entity.filled) {
+		for (const [i, bug] of char.entries()) {
+			if (isIceBug(bug) && Math.abs(entity.x - bug.x) < TILE_SIZE * 2 &&
+				Math.abs(entity.y - entity.h / 2 - (bug.y - bug.h / 2)) < TILE_SIZE * 2) freezeCharacter(i);
+		}
+	}
+	return true;
+}
+
+function rebuildTerrainDrawing() {
+	tileDepths = [[], [], [], []];
+	getTileDepths();
+	osctx1.clearRect(0, 0, levelWidth * TILE_SIZE, levelHeight * TILE_SIZE);
+	osctx2.clearRect(0, 0, levelWidth * TILE_SIZE, levelHeight * TILE_SIZE);
+	for (const row of tileShadows) for (const tile of row) tile.length = 0;
+	for (const row of tileBorders) for (const tile of row) tile.length = 0;
+	calculateShadowsAndBorders();
+	drawStaticTiles();
+}
+
+function visitTileArea(left, top, right, bottom, visit) {
+	for (let row = Math.max(0, Math.floor(top / TILE_SIZE)); row <= Math.min(levelHeight - 1, Math.floor((bottom - 0.001) / TILE_SIZE)); row++) {
+		for (let col = Math.max(0, Math.floor(left / TILE_SIZE)); col <= Math.min(levelWidth - 1, Math.floor((right - 0.001) / TILE_SIZE)); col++) {
+			visit(row, col);
+		}
+	}
+}
+
+function explodeBomby(index) {
+	const entity = char[index];
+	entity.fuseUntil = 0;
+	let changed = false;
+	visitTileArea(entity.x - 60, entity.y - entity.h / 2 - 60,
+		entity.x + 60, entity.y - entity.h / 2 + 60, (row, col) => {
+			if (thisLevel[row][col] === BREAKABLE_GROUND) {
+				thisLevel[row][col] = 0;
+				changed = true;
+			}
+		});
+	if (changed) rebuildTerrainDrawing();
+	startDeath(index);
+}
+
+function removeTemporaryEntity(index) {
+	const entity = char[index];
+	if (ifCarried(index)) putDown(entity.carriedBy);
+	putDown(index);
+	while (entity.stoodOnBy.length) fallOff(entity.stoodOnBy.at(-1));
+	fallOff(index);
+	checkButton2(index, true);
+	removeFromGate(entity);
+	entity.charState = 0;
+}
+
+function updateNewEntityStatuses() {
+	for (let i = 0; i < charCount; i++) {
+		const entity = char[i];
+		if (!UPDATE2_ENTITIES.has(entity.id) || entity.charState < 5 || entity.deathTimer < 30) continue;
+		const vent = entity.heated > 0 || somewhereHeated(i);
+		if (entity.id === ICE_BLOCK) {
+			entity.meltTicks = vent ? (entity.meltTicks ?? 0) + 1 : 0;
+			if (entity.meltTicks >= UPDATE2_TUNING.iceMeltSeconds * GAME_TICKS_PER_SECOND) removeTemporaryEntity(i);
+		} else if (entity.id === BOMBY) {
+			const wet = inLiquid(entity, 130);
+			if (wet) entity.fuseUntil = 0;
+			entity.ignitionTicks = vent && !wet ? (entity.ignitionTicks ?? 0) + 1 : 0;
+			if (!entity.fuseUntil && entity.ignitionTicks >= UPDATE2_TUNING.bombyIgnitionSeconds * GAME_TICKS_PER_SECOND)
+				entity.fuseUntil = levelTimer + 5 * GAME_TICKS_PER_SECOND;
+			if (entity.fuseUntil && levelTimer >= entity.fuseUntil) explodeBomby(i);
+		}
+		if (entity.id === DORA) entity.lavaSwimming = inLiquid(entity, 103);
+		if (entity.id === BOTTLE || entity.id === GLASS_CRATE) {
+			if (entity.onob || entity.standingOn >= 0 || ifCarried(i) || (entity.id === BOTTLE && inLiquid(entity, 130))) {
+				entity.fallPeak = entity.y;
+			} else entity.fallPeak = Math.min(entity.fallPeak ?? entity.y, entity.y);
+		}
+	}
+}
+
+function handleFragileLanding(index, y) {
+	const entity = char[index];
+	const limit = entity.id === BOTTLE ? 5 : entity.id === GLASS_CRATE ? UPDATE2_TUNING.glassDrop : Infinity;
+	if (y - (entity.fallPeak ?? y) < limit * TILE_SIZE) return;
+	if (entity.id === BOTTLE) {
+		if (!inLiquid(entity, 130)) startDeath(index);
+	} else removeTemporaryEntity(index);
+	entity.fallPeak = y;
+}
+
+function entityFits(x, y, w, h) {
+	return x - w >= 0 && x + w <= levelWidth * TILE_SIZE && y - h >= 0 &&
+		!forOverlappingTiles(x, y, w, h, solidTile);
+}
+
+function canCarryUpdate2(carrierIndex, objectIndex) {
+	const carrier = char[carrierIndex];
+	if (carrier.id !== DORA) return true;
+	const object = char[objectIndex];
+	return entityFits(carrier.x, carrier.y - carrier.h, object.w, object.h);
+}
+
+function steerDoraCargo(index) {
+	const dora = char[index];
+	if (!dora.carry) return;
+	const cargo = char[dora.carryObject];
+	const cargoY = dora.y - dora.h;
+	if (!entityFits(dora.x + dora.vx, cargoY, cargo.w, cargo.h)) dora.vx = 0;
+	if (!entityFits(dora.x + dora.vx, cargoY + dora.vy, cargo.w, cargo.h)) dora.vy = 0;
+}
+
+function moveBlackHole(index) {
+	const hole = char[index];
+	const oldX = hole.x;
+	const oldY = hole.y;
+	const x = Math.max(hole.w, Math.min(levelWidth * TILE_SIZE - hole.w, oldX + hole.vx));
+	const y = Math.max(hole.h, Math.min(levelHeight * TILE_SIZE, oldY + hole.vy));
+	hole.vx = x - oldX;
+	hole.vy = y - oldY;
+	if (hole.vx || hole.vy) {
+		let changed = false;
+		visitTileArea(Math.min(x, oldX) - hole.w, Math.min(y, oldY) - hole.h,
+			Math.max(x, oldX) + hole.w, Math.max(y, oldY), (row, col) => {
+				const tile = thisLevel[row][col];
+				// Skip empty portions of half blocks and preserve exits, liquids and switches.
+				if (solidTile(tile) && !blockProperties[tile][11] && !blockProperties[tile][12] &&
+					tileOverlapsY(tile, row, y - hole.h, y) &&
+					x + hole.w > col * TILE_SIZE && x - hole.w < (col + 1) * TILE_SIZE) {
+					thisLevel[row][col] = 0;
+					changed = true;
+				}
+			});
+		if (changed) rebuildTerrainDrawing();
+	}
+	const center = y - hole.h / 2;
+	for (const [i, other] of char.entries()) {
+		if (i === index || other.charState < 6 || other.deathTimer < 30 ||
+			other.id === BLACK_HOLE || other.id === BELL || ifCarried(i)) continue;
+		const dx = x - other.x;
+		const dy = center - (other.y - other.h / 2);
+		const gap = Math.hypot(dx, dy);
+		if (!gap || Math.abs(dx) > hole.w + 2 * TILE_SIZE || Math.abs(dy) > hole.h / 2 + 2 * TILE_SIZE) continue;
+		const pull = UPDATE2_TUNING.blackHolePull / Math.max(0.25, Math.sqrt(other.weight2));
+		other.vx += dx / gap * pull;
+		if (!other.onob) other.vy += dy / gap * pull;
+	}
+}
+
+function ropeSegmentClear(ax, ay, bx, by) {
+	const steps = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) / 2);
+	for (let step = 0; step <= steps; step++) {
+		const progress = step / Math.max(1, steps);
+		const x = inter(ax, bx, progress);
+		const y = inter(ay, by, progress);
+		if (y < 0) continue;
+		if (forOverlappingTiles(x, y + 1.5, 1.5, 3, solidTile)) return false;
+	}
+	return true;
+}
+
+function bellRope(x, bodyTop) {
+	const anchor = [x, -2 * TILE_SIZE];
+	const end = [x, bodyTop];
+	if (ropeSegmentClear(...anchor, ...end)) return [anchor, end];
+	// Grid bends are inset from solid tiles by the radius of the string.
+	// Search outward from the shoulder and connect to the moving anchor above the ceiling.
+	const cell = TILE_SIZE / 2;
+	const start = [Math.round(x / cell), Math.round(bodyTop / cell)];
+	const queue = [{point: end, parent: -1, col:start[0], row:start[1]}];
+	const seen = new Set([start.join(',')]);
+	for (let index = 0; index < queue.length && index < 6000; index++) {
+		const node = queue[index];
+		if (ropeSegmentClear(...node.point, ...anchor)) {
+			const points = [anchor, node.point];
+			for (let parent = node.parent; parent >= 0; parent = queue[parent].parent) points.push(queue[parent].point);
+			return points;
+		}
+		for (const [dx, dy] of cardinal) {
+			const col = node.col + dx;
+			const row = node.row + dy;
+			const key = col + ',' + row;
+			const point = [col * cell, row * cell];
+			if (col < 1 || col >= levelWidth * 2 || row < -1 || row > levelHeight * 2 ||
+				seen.has(key) || !ropeSegmentClear(...node.point, ...point)) continue;
+			seen.add(key);
+			queue.push({point, parent:index, col, row});
+		}
+	}
+	return null;
+}
+
+function moveBell(entity) {
+	let nextX = entity.x + entity.vx;
+	let nextY = entity.y + entity.vy;
+	if (!entityFits(nextX, entity.y, entity.w, entity.h)) nextX = entity.x;
+	if (!entityFits(nextX, nextY, entity.w, entity.h)) nextY = entity.y;
+	const rope = bellRope(nextX, nextY - entity.h);
+	if (rope) {
+		entity.rope = rope;
+		entity.vx = nextX - entity.x;
+		entity.vy = nextY - entity.y;
+	} else entity.vx = entity.vy = 0;
+}
+
+function ropePointAt(rope, distance) {
+	for (let i = rope.length - 1; i >= 1; i--) {
+		const [x, y] = rope[i];
+		const [ax, ay] = rope[i - 1];
+		const length = Math.hypot(ax - x, ay - y);
+		if (length && distance <= length) return [inter(x, ax, distance / length), inter(y, ay, distance / length)];
+		distance -= length;
+	}
+	return rope[0];
+}
+
+function grabBellString(index) {
+	const entity = char[index];
+	if (entity.carry || entity.frozen || entity.id === BELL || entity.id === BLACK_HOLE) return false;
+	for (const bell of char) {
+		if (bell.id !== BELL || bell.charState < 7 || bell.deathTimer < 30 || !near(index, char.indexOf(bell))) continue;
+		const rope = bell.rope ?? bellRope(bell.x, bell.y - bell.h);
+		if (!rope) continue;
+		const distance = 0;
+		const [x, y] = ropePointAt(rope, distance);
+		if (!entityFits(x, y + entity.h * 0.55, entity.w, entity.h)) continue;
+		fallOff(index);
+		entity.ropeClimb = {bell, distance};
+		entity.x = x;
+		entity.y = y + entity.h * .55;
+		entity.px = entity.x;
+		entity.py = entity.y;
+		return true;
+	}
+	return false;
+}
+
+function moveRopeClimber(entity, selected) {
+	const climb = entity.ropeClimb;
+	const rope = climb.bell.rope;
+	entity.vx = entity.vy = 0;
+	if (entity.frozen || !rope || climb.bell.charState < 7 || climb.bell.deathTimer < 30 ||
+		(selected && _keysDown[32])) {
+		entity.ropeClimb = null;
+		return;
+	}
+	const sideways = selected ? Number(_keysDown[39]) - Number(_keysDown[37]) : 0;
+	const motion = selected ? Number(_keysDown[38]) - Number(_keysDown[40]) : 0;
+	const targetDistance = Math.max(0, climb.distance + motion * power * 3);
+	const [x, handY] = ropePointAt(rope, targetDistance);
+	const y = handY + entity.h * .55;
+	if (sideways && entityFits(entity.x + sideways * power * 3, entity.y, entity.w, entity.h)) {
+		entity.ropeClimb = null;
+		entity.vx = sideways * power * 3;
+	} else if (entityFits(x, y, entity.w, entity.h)) {
+		climb.distance = targetDistance;
+		entity.vx = x - entity.x;
+		entity.vy = y - entity.y;
+	} else {
+		const [currentX, currentHand] = ropePointAt(rope, climb.distance);
+		if (!entityFits(currentX, currentHand + entity.h * .55, entity.w, entity.h)) entity.ropeClimb = null;
+	}
+}
+
+function moveUpdate2Entity(index) {
+	const entity = char[index];
+	if (entity.deathTimer < 30 || entity.frozen || ifCarried(index)) return;
+	const selected = index === control && !recover && cutScene !== 1 && cutScene !== 2;
+	if (entity.ropeClimb) {
+		moveRopeClimber(entity, selected);
+		return;
+	}
+	if (movesFreely(entity)) {
+		entity.onob = false;
+		if (entity.standingOn >= 0) fallOff(index);
+		const speed = 4 * power * UPDATE2_ENTITIES.get(entity.id).speed;
+		if (entity.charState !== ENEMY_STATE) {
+			entity.vx = selected ? (Number(_keysDown[39]) - Number(_keysDown[37])) * speed : 0;
+			entity.vy = selected ? (Number(_keysDown[40]) - Number(_keysDown[38])) * speed : 0;
+		} else entity.vy = 0;
+		if (entity.id === BELL) moveBell(entity);
+		else moveBlackHole(index);
+	} else if (entity.id === DORA) {
+		if (entity.lavaSwimming) {
+			entity.onob = false;
+			entity.vx *= 0.9;
+			entity.vy = selected ? (Number(_keysDown[40]) - Number(_keysDown[38] || _keysDown[32])) * 2.4 : 0;
+		}
+		steerDoraCargo(index);
+	} else if (entity.id === FOLDY && !entity.onob && entity.vy > 2.2) entity.vy = 2.2;
+}
+
+function updateTeardropSize(entity, size) {
+	const width = size * TILE_SIZE;
+	entity.w = width / 2;
+	entity.h = width;
+	entity.h2 = Math.min(width, 31);
+	entity.justChanged = 2;
+}
+
+function teardropParts(entity) {
+	const group = entity.dropGroup ?? entity;
+	return char.filter(part => part.id === TEARDROP && part.charState === 10 && part.deathTimer >= 30 &&
+		(part.dropGroup ?? part) === group);
+}
+
+function appendTeardropPart(entity, x, y) {
+	const data = charD[TEARDROP];
+	const part = new Character(TEARDROP,x,y,x,y,10,data[0],data[1],data[2],data[2],data[3],data[4],data[6],data[8],0);
+	part.dropGroup = entity.dropGroup ?? entity;
+	const oldCount = charCount;
+	const formerControl = charDepths[oldCount * 2];
+	const formerCarried = charDepths[oldCount * 2 + 1];
+	char.push(part);
+	charCount++;
+	charCount2++;
+	charDepths[oldCount * 2] = oldCount;
+	charDepths[oldCount * 2 + 1] = -1;
+	charDepths[charCount * 2] = formerControl;
+	charDepths[charCount * 2 + 1] = formerCarried;
+	doorLightFade.push(0);
+	doorLightFadeDire.push(0);
+	return part;
+}
+
+function splitTeardrop(index) {
+	const entity = char[index];
+	const parts = teardropParts(entity);
+	if (parts.length >= 3 || entity.carry || ifCarried(index)) return false;
+	const size = parts.length === 1 ? 1.5 : 0.5;
+	const width = size * TILE_SIZE;
+	const position = [-1, 1].map(side => entity.x + side * (width + 2))
+		.find(x => entityFits(x, entity.y, width / 2, width));
+	if (position === undefined || !entityFits(entity.x, entity.y, width / 2, width)) return false;
+	const newPart = appendTeardropPart(entity, position, entity.y);
+	for (const part of [...parts, newPart]) {
+		updateTeardropSize(part, size);
+		part.mergeReady = levelTimer + 18;
+	}
+	newPart.vx = Math.sign(position - entity.x) * power;
+	return true;
+}
+
+function mergeTeardrops() {
+	for (let i = 0; i < charCount; i++) {
+		const a = char[i];
+		if (a.id !== TEARDROP || a.charState !== 10 || a.deathTimer < 30 || !a.mergeReady || levelTimer < a.mergeReady) continue;
+		const parts = teardropParts(a);
+		if (parts.length < 2) continue;
+		for (const b of parts) {
+			const j = char.indexOf(b);
+			if (j <= i || levelTimer < b.mergeReady || Math.abs(a.x - b.x) >= a.w + b.w ||
+				a.y <= b.y - b.h || b.y <= a.y - a.h) continue;
+			const keep = j === control ? b : a;
+			const remove = keep === a ? j : i;
+			if (keep.carry || ifCarried(char.indexOf(keep))) continue;
+			const size = parts.length === 3 ? 1.5 : 2;
+			const width = size * TILE_SIZE;
+			if (!entityFits(keep.x, keep.y, width / 2, width)) continue;
+			updateTeardropSize(keep, size);
+			keep.mergeReady = levelTimer + 10;
+			removeTemporaryEntity(remove);
+			charCount2--;
+			break;
+		}
+	}
+}
+
+function activateUpdate2Ability(index) {
+	const entity = char[index];
+	if (!entity || entity.frozen || entity.charState !== 10 || entity.deathTimer < 30) return false;
+	if (entity.id === BOTTLE) return changeBottleFill(index);
+	if (entity.id === TEARDROP) return splitTeardrop(index);
+	return false;
+}

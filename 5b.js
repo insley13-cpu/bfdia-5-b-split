@@ -706,6 +706,7 @@ const blockProperties = [
 for (const [index, {base}] of HALF_BLOCKS.entries()) {
 	blockProperties[FIRST_HALF_BLOCK + index] = blockProperties[base].slice();
 }
+blockProperties[BREAKABLE_GROUND] = blockProperties[1].slice();
 const switches = [[31,33,32,34,79,78,81,82],[51,53,52,54,133,134],[65,61,60,62,63,64],[],[],[14,16,83,85]];
 
 // [0] - hitbox width
@@ -2030,7 +2031,8 @@ let diaInfoHeight = 20;
 const charStateNames = ['', 'Dead', 'Being Recovered', 'Deadly & Moving', 'Moving', 'Deadly', 'Carryable', 'Enemy', 'Non-Playable Character', 'Rescuable', 'Playable Character'];
 const charStateNamesShort = ['', 'D', 'BR', 'D&M', 'M', 'D', 'C', 'E', 'NPC', 'R', 'P'];
 const toolNames = ['Draw Tool', 'Eraser Tool', 'Fill Rectangle Tool', 'Fill Tool', 'Eyedropper Tool', 'Selection Tool', 'Row Tool', 'Column Tool', '', 'Copy', 'Undo / Redo', 'Clear'];
-const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name)];
+const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name), 'Breakable Ground'];
+initializeUpdate2Entities();
 let charDropdown = -1;
 let charDropdownMS = -1;
 let charDropdownType;
@@ -2354,6 +2356,24 @@ async function loadingScreen() {
 	}
 	for (let i = 0; i < blockProperties.length; i++) {
 		if (i === SPLIT_DOOR) continue; // Split Door is drawn directly.
+		if (i === BREAKABLE_GROUND) {
+			const sprite = document.createElement('canvas');
+			sprite.width = sprite.height = TILE_SIZE * scaleFactor;
+			const paint = sprite.getContext('2d');
+			paint.drawImage(svgTiles[1], 0, 0);
+			paint.scale(scaleFactor, scaleFactor);
+			paint.strokeStyle = '#3c2330';
+			paint.lineWidth = 2;
+			paint.beginPath();
+			paint.moveTo(11, 0);
+			paint.lineTo(17, 11);
+			paint.lineTo(10, 19);
+			paint.lineTo(20, 30);
+			paint.stroke();
+			svgTiles[i] = sprite;
+			svgTilesVB[i] = svgTilesVB[1];
+			continue;
+		}
 		const half = halfBlock(i);
 		if (half) {
 			const source = svgTiles[half.base];
@@ -2394,7 +2414,11 @@ async function loadingScreen() {
 	for (let i = 0; i < charD.length; i++) {
 		let id = i.toString().padStart(4, '0');
 		if (charD[i][7] < 1) continue;
-		if (i === ROBOTY) {
+		if (UPDATE2_ENTITIES.has(i)) {
+			const sprite = makeUpdate2Sprite(i);
+			svgChars[i] = sprite;
+			svgCharsVB[i] = [-charD[i][0], -charD[i][1], charD[i][0] * 2, charD[i][1]];
+		} else if (i === ROBOTY) {
 			const image = new Image();
 			image.src = 'visuals/characters/roboty.webp';
 			await image.decode();
@@ -4165,7 +4189,9 @@ function drawCharacters(context) {
 			}
 
 			if (char[i].deathTimer < 30 && char[i].deathTimer % 6 <= 2 && char[i].charState > 2) context.globalAlpha = 0.3;
-			if (currCharID === DAVID || isBug(char[i])) {
+			if (UPDATE2_ENTITIES.has(currCharID)) {
+				drawUpdate2Entity(context, char[i]);
+			} else if (currCharID === DAVID || isBug(char[i])) {
 				const entity = char[i];
 				context.translate(entity.x, entity.y);
 				if (isBug(entity) && levelTimer < entity.stunnedUntil) {
@@ -4410,7 +4436,7 @@ function drawCharacters(context) {
 		}
 
 		if (char[i].charState > 1) drawSplitCharacterEffects(context, char[i]);
-		if (char[i].temp >= 50 && char[i].id != 5) {
+		if (char[i].temp >= 50 && char[i].id != 5 && charModels[char[i].id].firemat) {
 			context.save();
 			let fireImg = svgFire[_frameCount % svgFire.length];
 			if (char[i].id == 2) fireImg = svgIceCubeMelt;
@@ -5062,7 +5088,7 @@ function leverSwitch2(j, c) {
 function checkDeath(i) {
 	for (let y = Math.floor((char[i].y - char[i].h) / 30); y <= Math.floor((char[i].y - 0.01) / 30); y++) {
 		for (let x = Math.floor((char[i].x - char[i].w) / 30); x <= Math.floor((char[i].x + char[i].w) / 30); x++) {
-			if (!outOfRange(x, y)) {
+			if (!outOfRange(x, y) && !(char[i].id === DORA && isLava(thisLevel[y][x]))) {
 				if (
 					blockProperties[thisLevel[y][x]][4] ||
 					blockProperties[thisLevel[y][x]][5] ||
@@ -5077,7 +5103,7 @@ function checkDeath(i) {
 }
 
 function heat(i) {
-	if (char[i].frozen || char[i].id === ROBOTY) return;
+	if (char[i].frozen || [ROBOTY, DORA, BOMBY, BLACK_HOLE, ICE_BLOCK].includes(char[i].id)) return;
 	if (char[i].submerged == 0) {
 		char[i].temp += char[i].heatSpeed;
 	}
@@ -5131,6 +5157,7 @@ function extinguish(i) {
 }
 
 function submerge(i) {
+	if (movesFreely(char[i]) || (char[i].id === DORA && inLiquid(char[i], 103))) return;
 	if (char[i].temp > 0) char[i].temp = 0;
 	let goal = somewhereSubmerged(i);
 	if (char[i].submerged <= 1 && goal >= 2) {
@@ -5259,7 +5286,8 @@ function verticalProp(i, sign, prop, x, y) {
 	for (let j = Math.floor((x - char[i].w) / 30); j <= Math.floor((x + char[i].w - 0.01) / 30); j++) {
 		if (!outOfRange(j, yTile)) {
 			const tile = thisLevel[yTile][j];
-			if (blockProperties[tile][prop] && !(prop <= 1 && halfBlock(tile))) {
+			if (blockProperties[tile][prop] && !(prop <= 1 && halfBlock(tile)) &&
+				!(char[i].id === DORA && isLava(tile))) {
 				if (prop != 1 || !ifCarried(i) || allSolid(tile)) {
 					return true;
 				}
@@ -5294,7 +5322,8 @@ function horizontalProp(i, sign, prop, x, y) {
 	for (let j = Math.floor((y - char[i].h) / 30); j <= Math.floor((y - 0.01) / 30); j++) {
 		if (!outOfRange(xTile, j)) {
 			const tile = thisLevel[j][xTile];
-			if (blockProperties[tile][prop] && tileOverlapsY(tile, j, y - char[i].h, y)) {
+			if (blockProperties[tile][prop] && tileOverlapsY(tile, j, y - char[i].h, y) &&
+				!(char[i].id === DORA && isLava(tile))) {
 				return true;
 			}
 		}
@@ -5333,6 +5362,8 @@ function horizontalType(i, sign, prop) {
 }
 
 function land(i, y, vy) {
+	handleFragileLanding(i, y);
+	if (char[i].id === STAPY && !char[i].onob) char[i].vx = char[i].fricGoal;
 	char[i].y = y;
 	if (char[i].weight2 <= 0) {
 		char[i].vy = -Math.abs(vy);
@@ -5451,6 +5482,7 @@ function displayLine(level, line) {
 }
 
 function startDeath(i) {
+	if (char[i].id === BLACK_HOLE) return;
 	if (char[i].deathTimer >= 30 && (char[i].charState >= 7 || char[i].temp >= 50)) {
 		if (ifCarried(i)) {
 			char[char[i].carriedBy].vy = 0;
@@ -5474,6 +5506,8 @@ function endDeath(i) {
 	putDown(i);
 	char[i].temp = 0;
 	char[i].poisonUntil = 0;
+	char[i].fuseUntil = char[i].ignitionTicks = 0;
+	char[i].fallPeak = undefined;
 	char[i].ventTicks = 0;
 	if (!quirksMode) char[i].heated = 0;
 	char[i].charState = 1;
@@ -5613,12 +5647,14 @@ function putDown(i) {
 function charThrow(i) {
 	char[i].weight2 = char[i].weight;
 	char[char[i].carryObject].weight2 = char[char[i].carryObject].weight;
-	char[char[i].carryObject].vy = -7.5;
+	const thrown = char[char[i].carryObject];
+	const throwBoost = thrown.id === FOLDY ? 1.45 : 1;
+	thrown.vy = -7.5 * throwBoost;
 	char[char[i].carryObject].vx = char[i].vx;
 	if (char[i].dire <= 2) {
-		char[char[i].carryObject].vx -= 3;
+		thrown.vx -= 3 * throwBoost;
 	} else {
-		char[char[i].carryObject].vx += 3;
+		thrown.vx += 3 * throwBoost;
 	}
 }
 
@@ -5812,6 +5848,7 @@ function near2(c1, c2) {
 }
 
 function xOff(i) {
+	if (char[char[i].carriedBy].id === DORA) return 0;
 	return char[char[i].carriedBy].w * (Math.ceil(char[char[i].carriedBy].dire / 2) * 2 - 3) * 0.7;
 }
 
@@ -5820,6 +5857,7 @@ function xOff2(i) {
 }
 
 function yOff(i) {
+	if (char[char[i].carriedBy].id === DORA) return char[char[i].carriedBy].h;
 	if (char[i].charState == 6) {
 		return char[char[i].carriedBy].h2;
 	}
@@ -6848,7 +6886,7 @@ function drawLCChars() {
 	for (let i = char.length - 1; i >= 0; i--) {
 		if (char[i].placed || (charDropdown == i && charDropdownType == 2)) {
 			if (!char[i].placed) osctx5.globalAlpha = 0.5;
-			if (char[i].id < 35 && char[i].id !== ROBOTY && char[i].id !== DAVID && !isBug(char[i])) {
+			if (char[i].id < 35 && char[i].id !== ROBOTY && char[i].id !== DAVID && !isBug(char[i]) && !UPDATE2_ENTITIES.has(char[i].id)) {
 				let model = charModels[char[i].id];
 				let dire = char[i].charState == 9 ? -1 : 1;
 
@@ -8326,7 +8364,7 @@ function keydown(event) {
 	_keysDown[event.keyCode || event.charCode] = true;
 	if ((event.code === 'KeyX' || event.key?.toLowerCase() === 'x') && !event.repeat &&
 		menuScreen === 3 && cutScene !== 1 && cutScene !== 2 && !recover) {
-		if (activateJumpscare(control)) event.preventDefault();
+		if (activateJumpscare(control) || activateUpdate2Ability(control)) event.preventDefault();
 	}
 
 	if (editingTextBox && event.key) {
@@ -8623,7 +8661,7 @@ function draw() {
 							} else rightPress = false;
 						}
 					} else {
-						if (cornerHangTimer == 0) {
+						if (cornerHangTimer == 0 && !char[control].ropeClimb && !movesFreely(char[control])) {
 							if (_keysDown[37]) {
 								char[control].moveHorizontal(-characterMovePower(char[control]));
 							} else if (_keysDown[39]) {
@@ -8632,7 +8670,7 @@ function draw() {
 						}
 						if (!_keysDown[37] && !_keysDown[39]) char[control].stopMoving();
 					}
-					if (_keysDown[38]) {
+					if ((_keysDown[38] && !movesFreely(char[control])) || _keysDown[67]) {
 						if (!upPress) {
 							if (recover && recoverTimer == 0) {
 								recoverTimer = 60;
@@ -8647,7 +8685,11 @@ function draw() {
 								char[recover2].legdire = 1;
 								HPRCBubbleFrame = 0;
 								goal = Math.round((char[HPRC1] ? char[HPRC1].x : 0) / 30) * 30;
-							} else if (char[control].hasArms && !recover && char[control].deathTimer >= 30) {
+							} else if (!recover && !_keysDown[40] && char[control].deathTimer >= 30 &&
+								!movesFreely(char[control]) && (char[control].ropeClimb || grabBellString(control))) {
+								// Up keeps the contestant attached to Bell's string.
+							} else if (char[control].hasArms && !recover && char[control].deathTimer >= 30 &&
+								char[control].id !== BELL) {
 								if (char[control].carry) {
 									putDown(control);
 									charThrow(control);
@@ -8657,6 +8699,9 @@ function draw() {
 											i != control &&
 											near(control, i) &&
 											char[i].charState >= 6 &&
+											char[i].id !== BELL &&
+											!(char[i].id === TEARDROP && char[control].id === TEARDROP) &&
+											canCarryUpdate2(control, i) &&
 											char[control].standingOn != i &&
 											onlyMovesOneBlock(i, control)
 										) {
@@ -8674,7 +8719,7 @@ function draw() {
 											char[i].justChanged = 2;
 											char[control].justChanged = 2;
 											if (char[i].submerged == 1) char[i].submerged = 0;
-											if (char[i].onob && char[control].y - char[i].y > yOff(i)) {
+											if (char[control].id !== DORA && char[i].onob && char[control].y - char[i].y > yOff(i)) {
 												char[control].y = char[i].y + yOff(i);
 												char[control].onob = false;
 												char[i].onob = true;
@@ -8687,7 +8732,7 @@ function draw() {
 						}
 						upPress = true;
 					} else upPress = false;
-					if (_keysDown[40]) {
+					if ((_keysDown[40] && !movesFreely(char[control]) && !char[control].ropeClimb) || _keysDown[86]) {
 						if (!downPress) {
 							if (char[control].carry) putDown(control);
 							else if (recover) {
@@ -8718,7 +8763,7 @@ function draw() {
 						}
 						qPress = true;
 					} else qPress = false;
-					if (_keysDown[32] && !isBug(char[control])) {
+					if (_keysDown[32] && !isBug(char[control]) && !movesFreely(char[control]) && !char[control].ropeClimb) {
 						if (
 							(char[control].onob || char[control].submerged == 3) &&
 							char[control].landTimer > 2 &&
@@ -8739,6 +8784,7 @@ function draw() {
 				// if (cutScene == 1) csBubble.gotoAndPlay(17);
 			}
 			updateSplitStatuses();
+			updateNewEntityStatuses();
 			for (const entity of char) {
 				entity.frameStartX = entity.x;
 				entity.frameStartY = entity.y;
@@ -8767,6 +8813,7 @@ function draw() {
 						if (isEnemy(char[i])) steerBug(char[i]);
 						else steerPlayableBug(i);
 					} else if (char[i].charState === ENEMY_STATE) steerEnemy(char[i]);
+					moveUpdate2Entity(i);
 					if (char[i].deathTimer >= 30) char[i].charMove();
 					if (char[i].id == 3) {
 						if (char[i].temp > 50) {
@@ -9139,7 +9186,7 @@ function draw() {
 						}
 					} else if (
 						char[i].charState >= 7 &&
-						char[i].id < 35 && char[i].id !== ROBOTY && char[i].id !== DAVID && !isBug(char[i]) &&
+						char[i].id < 35 && char[i].id !== ROBOTY && char[i].id !== DAVID && !isBug(char[i]) && !UPDATE2_ENTITIES.has(char[i].id) &&
 						(char[i].justChanged >= 1 || levelTimer == 0)
 					) {
 						setBody(i);
@@ -9227,6 +9274,7 @@ function draw() {
 
 			landOnRobotyPlatforms();
 			moveSpecialPlatformRiders();
+			mergeTeardrops();
 			updateEnemyContacts();
 			updateSplitDoor();
 			if (!pendingSplitRoute && !wipeTimer && normalGateReady()) {

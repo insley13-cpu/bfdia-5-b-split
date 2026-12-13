@@ -36,7 +36,7 @@ function isIceBug(entity) {
 }
 
 function isSpecialPlatform(entity) {
-	return entity.frozen || isRobotyPlatform(entity);
+	return entity.id === ICE_BLOCK || entity.frozen || isRobotyPlatform(entity);
 }
 
 function isRobotyPlatform(entity) {
@@ -96,6 +96,9 @@ function standingHeight(rider) {
 }
 
 function characterMovePower(entity) {
+	const spec = UPDATE2_ENTITIES.get(entity.id);
+	if (entity.id === STAPY && entity.onob) return 0;
+	if (spec) return power * (spec.speed ?? 1);
 	if (entity.id === ROBOTY) return power * 0.35;
 	if (entity.id === DAVID) return power * 1.1;
 	if (isBug(entity)) return power * 0.6;
@@ -103,13 +106,21 @@ function characterMovePower(entity) {
 }
 
 function characterJumpVelocity(entity) {
-	if (entity.id !== ROBOTY) return -jumpPower;
-	// The engine applies gravity before moving on each tick. Solve for a 3 px apex.
-	const height = TILE_SIZE * 0.1;
-	const gravity = Math.sqrt(entity.weight2);
+	const jump = UPDATE2_ENTITIES.get(entity.id)?.jump;
+	if (entity.id !== ROBOTY && entity.id !== FOLDY && jump === undefined) return -jumpPower;
+	let height = TILE_SIZE * (jump ?? 0.1);
+	if (entity.id === FOLDY) {
+		const bubbleGravity = Math.sqrt(charD[5][2]);
+		const peak = Math.floor(jumpPower / bubbleGravity);
+		height = peak * jumpPower - bubbleGravity * peak * (peak + 1) / 2;
+	}
+	// Gravity is applied before moving. Compute the launch velocity for the
+	// discrete apex at native weight so cargo still influences actual height.
+	const gravity = Math.sqrt(entity.id === ROBOTY ? entity.weight2 : entity.weight);
 	const ticks = Math.max(1, Math.ceil((Math.sqrt(1 + 8 * height / gravity) - 1) / 2));
 	return -(height / ticks + gravity * (ticks + 1) / 2);
 }
+
 
 function removeFromGate(entity) {
 	if (!entity.atEnd) return;
