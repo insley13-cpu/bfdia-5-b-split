@@ -3817,8 +3817,7 @@ function resetLevel() {
 				char[i].expr = charModels[char[i].id].defaultExpr;
 			}
 
-			if (state === 1 && (spawn[5] >= 9 || arrival?.dead?.includes(id))) char[i].pcharState = 10;
-			if (state >= 9 || char[i].pcharState === 10) charCount2++;
+			if (state >= 9) charCount2++;
 			if (state === 10 && id === arrival?.entrant && branchControl === -1) branchControl = i;
 			if (id == 36) HPRC1 = i;
 			if (id == 35) HPRC2 = i;

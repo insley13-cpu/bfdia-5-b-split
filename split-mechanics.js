@@ -579,17 +579,14 @@ function getPackArrival() {
 
 function getPackCast(spawns, arrival) {
 	const cast = [];
-	const hasRecoveryCenter = spawns.some(([id, x, , y]) => id === 35 && x >= 0 && y >= 0);
-	const recoveryIds = hasRecoveryCenter ? arrival?.dead ?? [] : [];
 	for (const spawn of spawns) {
 		const [id, x, , y, , state] = spawn;
 		if (playingLevelpack && (x < 0 || y < 0)) continue;
 		const isPartyMember = id < 35 && (state >= 9 || state === 1);
-		const needsRecovery = isPartyMember && recoveryIds.includes(id);
-		if (isPartyMember && arrival?.excluded?.includes(id) && !needsRecovery) continue;
-		cast.push({spawn, state: needsRecovery ? 1 : state});
+		if (isPartyMember && arrival?.excluded?.includes(id)) continue;
+		cast.push({spawn, state});
 	}
-	if (!arrival?.dead?.length) return cast;
+	if (arrival?.anchor === undefined) return cast;
 
 	const survivor = cast.find(({spawn, state}) => spawn[0] === arrival.entrant && state >= 9);
 	if (survivor) survivor.state = 10;
@@ -599,19 +596,13 @@ function getPackCast(spawns, arrival) {
 		const position = anchor?.slice(1, 5) ?? arrival.position;
 		if (position) cast.push({spawn: [arrival.entrant, ...position, 10], state: 10});
 	}
-	for (const id of recoveryIds) {
-		if (!cast.some(({spawn, state}) => spawn[0] === id && state === 1)) {
-			cast.push({spawn: [id, 0, 0, 0, 0, 1], state: 1});
-		}
-	}
 	return cast;
 }
 
 function packSacrifices() {
 	const quota = playingLevelpack && playMode < 2 ? Math.max(0, mdao[currentLevel] - (mdao[currentLevel - 1] ?? 0)) : 0;
-	const inherited = quota ? getPackArrival()?.dead ?? [] : [];
-	return quota ? char.filter(entity => canRecoverCharacter(entity) && entity.pcharState >= 9 &&
-		!inherited.includes(entity.id)).slice(0, quota).map(entity => entity.id) : [];
+	return quota ? char.filter(entity => canRecoverCharacter(entity) && entity.pcharState >= 9)
+		.slice(0, quota).map(entity => entity.id) : [];
 }
 
 function normalGateReady() {
@@ -622,27 +613,20 @@ function normalGateReady() {
 
 function recordPackArrival(destination, split) {
 	const arrivals = playMode === 0 ? packArrivals : replayArrivals;
-	// An eligible casualty can stay offscreen until a recovery level. An authored
-	// playable spawn can also bring the character back before that point.
-	const inherited = (getPackArrival()?.dead ?? []).filter(id =>
-		!char.some(entity => entity.id === id && (entity.charState >= 9 ||
-			(entity.frozen && entity.unfrozenState >= 9))));
 	if (split) {
-		const casualties = char.filter(entity => entity.pcharState >= 9 && (canRecoverCharacter(entity) ||
-			(entity.deathTimer < 30 && !entity.poisonedDeath && !entity.poisonUntil)));
-		const dead = [...new Set([...inherited, ...casualties.map(entity => entity.id)])].filter(id => id !== split.character);
-		arrivals[destination] = {entrant: split.character, dead, excluded: char
+		arrivals[destination] = {entrant: split.character, excluded: char
 			.filter(entity => entity.id !== split.character && (entity.charState >= 9 || entity.pcharState >= 9 ||
 				(entity.frozen && entity.unfrozenState >= 9)))
 			.map(entity => entity.id)};
 		return;
 	}
-	const dead = [...new Set([...packSacrifices(), ...inherited])];
-	if (dead.length) {
+	const [anchor] = packSacrifices();
+	if (anchor !== undefined) {
+		// Keep the survivor's spawn fallback without importing any prior deaths.
 		const entrant = char[control]?.atEnd ? char[control] : char.find(entity => entity.atEnd);
 		const spawn = startLocations[currentLevel].find(([id, , , , , state]) => id === entrant.id && state >= 9);
 		const position = spawn?.slice(1, 5) ?? getPackArrival()?.position;
-		arrivals[destination] = {entrant: entrant.id, dead, anchor: dead[0], position};
+		arrivals[destination] = {entrant: entrant.id, anchor, position};
 	} else {
 		delete arrivals[destination];
 	}
