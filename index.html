@@ -15,7 +15,7 @@
 	<link rel="shortcut icon" type="image/x-icon" href="./visuals/blocks/b0001.svg" />
 	<link rel="stylesheet" href="style.css?v=pack-recovery-1" type="text/css"/>
 	<script src="split-mechanics.js?v=keep-level-cast-1"></script>
-	<script src="5b.js?v=recover-playable-1"></script>
+	<script src="5b.js?v=choose-character-path-1"></script>
 </head>
 <body style="overflow:hidden;">
 <div id="center">
@@ -44,6 +44,19 @@
 		<div class="dialog-actions">
 			<button value="cancel" formnovalidate>Cancel</button>
 			<button value="restart">Restart</button>
+		</div>
+	</form>
+</dialog>
+<dialog id="levelpack-path-picker" class="game-dialog" aria-labelledby="levelpack-path-title">
+	<h2 id="levelpack-path-title">Add Level to Path</h2>
+	<p data-level-title></p>
+	<form>
+		<label for="levelpack-path">Path</label>
+		<select id="levelpack-path" name="path" required autofocus></select>
+		<p role="alert"></p>
+		<div class="dialog-actions">
+			<button type="button" data-cancel>Cancel</button>
+			<button type="submit">Add Level</button>
 		</div>
 	</form>
 </dialog>
