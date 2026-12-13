@@ -247,3 +247,23 @@ p{
 .character-results button {
 	text-align: left;
 }
+
+.shared-path-picker {
+	grid-column: 1 / 3;
+	text-align: left;
+}
+.shared-path-help {
+	grid-column: 3 / -1;
+	font-size: .8rem;
+}
+#levelpack-path-picker select[multiple] {
+	position: relative;
+	z-index: 1;
+}
+
+#pack-importer textarea {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	margin-top: .25rem;
+}

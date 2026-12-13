@@ -552,21 +552,15 @@ async function makeBugSprite(id) {
 }
 
 let davidNormalReference;
-let davidScareReference;
+let davidScareSprite;
 
 function drawDavid(ctx, david) {
 	if (Math.abs(david.vx) > 0.1) david.facingRight = david.vx > 0;
-	const angry = !!david.scareEndsAt;
-	const image = angry ? davidScareReference : davidNormalReference;
-	// The scare image includes sparks around the same-sized character.
-	const artWidth = david.w * 2 * (angry ? 2.05 : 1);
-	const cropY = angry ? Math.round(image.height * 0.01) : 0;
-	const cropBottom = angry ? Math.round(image.height * 0.96) : image.height;
+	const image = david.scareEndsAt ? davidScareSprite : davidNormalReference;
 	ctx.save();
-	// Both reference poses face left before mirroring.
+	// The artwork faces left before mirroring. Sparks are drawn separately.
 	if (david.facingRight) ctx.scale(-1, 1);
-	ctx.drawImage(image, 0, cropY, image.width, cropBottom - cropY,
-		-artWidth / 2, -david.h, artWidth, david.h);
+	ctx.drawImage(image, -david.w, -david.h, david.w * 2, david.h);
 	ctx.restore();
 }
 
@@ -660,15 +654,19 @@ function getPackCast(spawns, arrival) {
 		if (playingLevelpack && (x < 0 || y < 0)) continue;
 		cast.push({spawn, state});
 	}
-	if (arrival?.anchor === undefined) return cast;
-
-	const survivor = cast.find(({spawn, state}) => spawn[0] === arrival.entrant && state >= 9);
-	if (survivor) survivor.state = 10;
-	else {
+	if (!arrival) return cast;
+	for (const entrant of arrival.entrants ?? [arrival.entrant]) {
+		if (entrant === undefined) continue;
+		const placed = cast.find(({spawn}) => spawn[0] === entrant);
+		if (placed) {
+			if (placed.state === 9) placed.state = 10;
+			continue;
+		}
+		if (arrival.anchor === undefined && !arrival.entrants) continue;
 		const anchor = cast.find(({state}) => state === 10)?.spawn ??
 			cast.find(({spawn}) => spawn[0] === arrival.anchor)?.spawn;
 		const position = anchor?.slice(1, 5) ?? arrival.position;
-		if (position) cast.push({spawn: [arrival.entrant, ...position, 10], state: 10});
+		if (position) cast.push({spawn: [entrant, ...position, 10], state: 10});
 	}
 	return cast;
 }
@@ -691,6 +689,20 @@ function recordPackArrival(destination, split) {
 		arrivals[destination] = {entrant: split.character};
 		return;
 	}
+	const path = playMode === 0 ? activeSplitPath : replaySplitPath;
+	if (packPathMembership[destination]?.length || (isOnSharedPath(destination, path) && destination === path.reunion)) {
+		const entering = char.filter(entity => entity.atEnd && entity.charState === 10 && entity.deathTimer >= 30);
+		const lead = entering.includes(char[control]) ? char[control] : entering[0];
+		if (lead) {
+			const x = Math.min(Math.max(lead.x / TILE_SIZE, 1), levels[destination][0].length - 1);
+			const y = Math.min(Math.max(lead.y / TILE_SIZE, 1), levels[destination].length - 1);
+			const point = [x, y].flatMap(value => [Math.floor(value), Math.floor(value % 1 * 100)]);
+			arrivals[destination] = {entrant: lead.id, entrants: [...new Set(entering.map(entity => entity.id))],
+				position: point};
+		}
+		return;
+	}
+
 	const [anchor] = packSacrifices();
 	if (anchor !== undefined) {
 		// Keep the survivor's spawn fallback without importing any prior deaths.

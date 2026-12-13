@@ -408,6 +408,7 @@ function loadLevels() {
 function loadLevelpack(levelData) {
 	levelCount = levelData.length;
 	splitDoorRoutesByLevel = new Array(levelCount);
+	packPathMembership = new Array(levelCount);
 	levels = new Array(levelCount);
 	startLocations = new Array(levelCount);
 	bgs = new Array(levelCount);
@@ -496,6 +497,7 @@ function loadLevelpack(levelData) {
 		mdao2 += parseInt(lines[i], 10);
 		mdao[lvl] = mdao2;
 		splitDoorRoutesByLevel[lvl] = readSplitRoutes(lines[i], levels[lvl]);
+		packPathMembership[lvl] = readPackPathMembership(lines[i]);
 	}
 }
 
@@ -2133,6 +2135,7 @@ let levelToDelete;
 let levelToOpen;
 let levelpackAddScreen = false;
 let levelpackPathForm;
+let newPackLevelTarget = null;
 let pendingLevelpackAdd;
 let levelpackCreatorPage = 0;
 let levelpackCreatorPageCount;
@@ -2440,14 +2443,19 @@ async function loadingScreen() {
 			svgChars[i] = sprite;
 			svgCharsVB[i] = [-width / 2, -height, width, height];
 		} else if (i === DAVID) {
-			[davidNormalReference, davidScareReference] = await Promise.all([
-				loadCharacterReference('david-reference.webp'),
-				loadCharacterReference('david-jumpscare.webp')
-			]);
+			davidNormalReference = await loadCharacterReference('david-reference.webp');
 			const sprite = document.createElement('canvas');
 			sprite.width = 30 * scaleFactor;
 			sprite.height = 75 * scaleFactor;
 			sprite.getContext('2d').drawImage(davidNormalReference, 0, 0, sprite.width, sprite.height);
+			davidScareSprite = document.createElement('canvas');
+			davidScareSprite.width = sprite.width;
+			davidScareSprite.height = sprite.height;
+			const tint = davidScareSprite.getContext('2d');
+			tint.drawImage(sprite, 0, 0);
+			tint.globalCompositeOperation = 'source-atop';
+			tint.fillStyle = '#e31936a0';
+			tint.fillRect(0, 0, sprite.width, sprite.height);
 			svgChars[i] = sprite;
 			svgCharsVB[i] = [-15, -75, 30, 75];
 		} else if (i >= FIRST_BUG && i <= LAST_BUG) {
@@ -2581,6 +2589,7 @@ function menuContGame() {
 }
 
 function menuLevelCreator() {
+	newPackLevelTarget = null;
 	menuScreen = 5;
 	getSavedLevels();
 	resetLevelCreator();
@@ -2617,11 +2626,34 @@ function myLevelsTextBoxes() {
 
 function menuExitLevelCreator() {
 	if (!lcChangesMade) {
-		menuScreen = 0;
+		finishLevelCreatorExit();
 	} else {
 		lcPopUpNextFrame = true;
 		lcPopUpType = 1;
 	}
+}
+
+function finishLevelCreatorExit() {
+	if (newPackLevelTarget === null) menuScreen = 0;
+	else {
+		openMyLevelpack(newPackLevelTarget);
+		newPackLevelTarget = null;
+	}
+}
+
+function createLevelForCurrentPack() {
+	const packId = lcCurrentSavedLevelpack;
+	menuLevelCreator();
+	newPackLevelTarget = packId;
+}
+
+function saveEditorLevel() {
+	saveLevelCreator();
+	if (newPackLevelTarget === null) return;
+	lcCurrentSavedLevelpack = newPackLevelTarget;
+	newPackLevelTarget = null;
+	openAddLevelsToLevelpackScreen();
+	selectLevelForPack(lcCurrentSavedLevel);
 }
 
 function menuExplore() {
@@ -2687,7 +2719,7 @@ function readPackLevelInfo(data) {
 	const playable = new Set();
 	for (const line of lines.slice(firstEntity, dialogueCountLine)) {
 		const [id, x, , y, , state] = line.split(/[\s,\.]+/).map(Number);
-		if (state === 10 && x >= 0 && x < width && y >= 0 && y < height) playable.add(id);
+		if (state >= 9 && x >= 0 && x < width && y >= 0 && y < height) playable.add(id);
 	}
 	const grid = lines.slice(titleLine + 2, firstEntity).map(row => format === 'H' ?
 		Array.from({length: Number(width)}, (_, x) => 111 * tileIDFromChar(row.charCodeAt(x * 2)) +
@@ -2708,37 +2740,48 @@ function selectLevelForPack(id) {
 	const isDestination = configuredRoutes.some(route => route.destination === title);
 	const isReunion = !!title && configuredRoutes.some(route => route.reunion === title);
 	const isPathStart = isDestination || isReunion;
-	const alreadyInPack = titles.some(name => name.trim() === title);
+	const alreadyInPack = pack.levels.includes(id) || titles.some(name => name.trim() === title);
+	const membership = pack.levels.map(id => pack.pathMembership?.[id] ?? []);
 	const placements = [];
 
-	if (!isPathStart || !alreadyInPack) {
+	if (!alreadyInPack) {
 		sections.forEach(({doors, title: sourceTitle}, source) => {
 			const siblingRoutes = doors.flatMap(door => door.routes);
 			for (const {x, y, routes} of doors) {
 				const doorLabel = doors.length > 1 ? ', column ' + (x + 1) + ', row ' + (y + 1) : '';
 				for (const route of routes) {
-					const path = findSplitPath(source, route.character, routes, titles,
+					const key = packRouteKey(sourceTitle, x, y, route.character);
+					const sharedKey = route.reunion ? packSharedKey(route.reunion) : undefined;
+					const legacy = findSplitPath(source, route.character, routes, titles,
 						(level, character) => sections[level].playable.has(character), siblingRoutes, configuredRoutes);
+					const path = appendPackPathLevels(legacy, membership, key, sharedKey);
 					if (route.reunion && (isReunion ? route.reunion === title : !isDestination && path?.reunion !== undefined)) {
-						const key = 'shared:' + route.reunion;
-						if (!placements.some(placement => placement.key === key)) {
-							placements.push({key, label: 'Shared path at ' + route.reunion,
-								index: path?.reunionEnd ?? pack.levels.length});
+						if (!placements.some(placement => placement.key === sharedKey)) {
+							placements.push({key: sharedKey, label: 'Shared path at ' + route.reunion,
+								index: path?.sharedLevels?.at(-1) !== undefined ? path.sharedLevels.at(-1) + 1 :
+									path?.reunionEnd ?? pack.levels.length, legacy: isReunion});
 						}
 					}
 					if (isReunion || (isDestination && (route.destination !== title ||
 						!candidate.playable.has(route.character)))) continue;
 					if (!path && !isDestination) continue;
 					const label = names[route.character] + '’s path from ' + (source + 1) + '. ' + sourceTitle + doorLabel;
-					placements.push({key: [source, x, y, route.character].join(':'), label, index: path?.end ?? pack.levels.length});
+					placements.push({key, label, index: path?.branchLevels?.at(-1) !== undefined ?
+						path.branchLevels.at(-1) + 1 : path?.end ?? pack.levels.length, legacy: isDestination});
 				}
 			}
 		});
-		if (!isPathStart) placements.push({key: 'pack-end', label: 'End of pack', index: pack.levels.length});
+		if (!isPathStart) placements.push({key: 'pack-end', label: 'End of pack', index: pack.levels.length, legacy: true});
 	}
 
 	const select = levelpackPathForm.elements.path;
 	const previousPath = level && select.value;
+	const share = levelpackPathForm.elements.shared;
+	share.checked = false;
+	share.parentElement.hidden = placements.filter(placement => !placement.legacy).length < 2;
+	levelpackPathForm.querySelector('.shared-path-help').hidden = true;
+	select.multiple = false;
+	select.size = 1;
 	pendingLevelpackAdd = {packId: lcCurrentSavedLevelpack, id, placements};
 	const placeholder = new Option('Choose a path', '', true, true);
 	placeholder.disabled = true;
@@ -2750,7 +2793,7 @@ function selectLevelForPack(id) {
 	levelTitle.textContent = level?.title ?? 'Choose a level below';
 	levelTitle.title = level?.title ?? '';
 	levelpackPathForm.querySelector('[role="alert"]').textContent = placements.length ? '' : alreadyInPack ?
-		'A Split Door destination or reunion needs a unique level name.' :
+		'This level or a level with the same name is already in the pack.' :
 		'Make the assigned character playable in this level before adding it as their destination.';
 	updateLevelpackAddButton();
 }
@@ -2766,17 +2809,40 @@ function setupLevelpackPathPicker() {
 		'touchmove', 'keydown', 'keyup']) {
 		levelpackPathForm.addEventListener(eventName, event => event.stopPropagation());
 	}
-	levelpackPathForm.elements.path.addEventListener('change', updateLevelpackAddButton);
+	const {path, shared} = levelpackPathForm.elements;
+	path.addEventListener('change', updateLevelpackAddButton);
+	shared.addEventListener('change', () => {
+		path.multiple = shared.checked;
+		path.size = shared.checked ? Math.min(5, path.options.length) : 1;
+		for (const option of path.options) {
+			const placement = pendingLevelpackAdd?.placements.find(({key}) => key === option.value);
+			if (placement?.legacy) {
+				option.disabled = shared.checked;
+				if (shared.checked) option.selected = false;
+			}
+		}
+		levelpackPathForm.querySelector('.shared-path-help').hidden = !shared.checked;
+		updateLevelpackAddButton();
+	});
 	levelpackPathForm.addEventListener('submit', event => {
 		event.preventDefault();
 		if (!pendingLevelpackAdd || pendingLevelpackAdd.id === undefined || !levelpackAddScreen) return;
 		const {packId, id, placements} = pendingLevelpackAdd;
-		const placement = placements.find(({key}) => key === levelpackPathForm.elements.path.value);
-		if (!placement || packId !== lcCurrentSavedLevelpack) return;
-		lcSavedLevelpacks['l' + packId].levels.splice(placement.index, 0, id);
+		const selected = [...path.selectedOptions]
+			.map(option => placements.find(({key}) => key === option.value)).filter(Boolean);
+		if (!selected.length || packId !== lcCurrentSavedLevelpack) return;
+		const pack = lcSavedLevelpacks['l' + packId];
+		if (pack.levels.includes(id)) return;
+		const index = Math.max(...selected.map(placement => placement.index));
+		pack.levels.splice(index, 0, id);
+		const keys = selected.filter(placement => !placement.legacy).map(placement => placement.key);
+		if (keys.length) {
+			pack.pathMembership ??= {};
+			pack.pathMembership[id] = keys;
+		}
 		saveMyLevelpacks();
 		pendingLevelpackAdd = null;
-		openMyLevelpack(packId, Math.floor(placement.index / 8));
+		openMyLevelpack(packId, Math.floor(index / 8));
 	});
 }
 
@@ -2910,14 +2976,7 @@ function continueExploreLevelpack() {
 // }
 
 function playSavedLevelpack() {
-	// It probably would've been better to modify the levelpack loader than to accommodate it like this.
-	let formattedLevelData = [];
-	let levelIds = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels;
-	for (var i = 0; i < levelIds.length; i++) {
-		formattedLevelData.push(lcSavedLevels['l' + levelIds[i]]);
-	}
-
-	loadLevelpack(formattedLevelData);
+	loadLevelpack(getSavedPackLevelData(lcSavedLevelpacks['l' + lcCurrentSavedLevelpack]));
 	clearVars();
 	menuScreen = 2;
 	playingLevelpack = true;
@@ -2925,12 +2984,7 @@ function playSavedLevelpack() {
 }
 
 function getCurrentLevelpackString() {
-	let stringOut = '';
-	let levelIds = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels;
-	for (var i = 0; i < levelIds.length; i++) {
-		stringOut += lcSavedLevels['l' + levelIds[i]].data;
-	}
-	return stringOut;
+	return getSavedPackLevelData(lcSavedLevelpacks['l' + lcCurrentSavedLevelpack]).map(level => level.data).join('');
 }
 
 function copySavedLevelpackString() {
@@ -3049,7 +3103,8 @@ function playGame() {
 }
 
 function gameDialogOpen() {
-	return splitSettingsDialog?.open || restartLevelDialog?.open || document.getElementById('character-picker').open;
+	return splitSettingsDialog?.open || restartLevelDialog?.open || document.getElementById('character-picker').open ||
+		document.getElementById('pack-importer').open;
 }
 
 function showGameDialog(dialog) {
@@ -3226,7 +3281,7 @@ function openSplitDoorSettings() {
 
 function findSplitSpawn(level, character) {
 	return startLocations[level]?.find(([id, x, , y, , state]) =>
-		id === character && state === 10 && x >= 0 && x < levels[level][0].length && y >= 0 && y < levels[level].length);
+		id === character && state >= 9 && x >= 0 && x < levels[level][0].length && y >= 0 && y < levels[level].length);
 }
 
 function getSplitPath(source, character, doorKey) {
@@ -3236,7 +3291,11 @@ function getSplitPath(source, character, doorKey) {
 	const path = findSplitPath(source, character, door?.routes, levelName, findSplitSpawn,
 		doors.flatMap(({routes}) => routes),
 		splitDoorRoutesByLevel.flatMap(doors => doors.flatMap(({routes}) => routes)));
-	return path && {...path, door: door.x + ',' + door.y};
+	if (!path) return null;
+	const route = door.routes.find(route => route.character === character);
+	const key = packRouteKey(levelName[source], door.x, door.y, character);
+	const shared = route.reunion ? packSharedKey(route.reunion) : undefined;
+	return appendPackPathLevels({...path, door: door.x + ',' + door.y}, packPathMembership, key, shared);
 }
 
 function findSplitPath(source, character, routes, titles, hasPlayable, siblingRoutes = routes, packRoutes = siblingRoutes) {
@@ -3270,11 +3329,13 @@ function nextPathBoundary(titles, start, source, boundaries) {
 }
 
 function isOnBranch(level, path) {
-	return !!path && level >= path.start && level < path.end;
+	return !!path && (path.branchLevels?.includes(level) ?? (level >= path.start && level < path.end));
 }
 
 function isOnSharedPath(level, path) {
-	return !!path && level >= path.reunion && level < path.reunionEnd;
+	return !!path && ((path.sharedLevels?.includes(level) ??
+		(level >= path.reunion && level < path.reunionEnd)) ||
+		(path.branchLevels?.includes(level) && packPathMembership[level]?.length > 1));
 }
 
 function isOnSplitPath(level, path = activeSplitPath) {
@@ -3283,8 +3344,11 @@ function isOnSplitPath(level, path = activeSplitPath) {
 
 function visibleSplitLevels(path) {
 	const levels = [...splitReplayLevels, path.source];
-	for (let level = path.start; level < path.end; level++) levels.push(level);
-	for (let level = path.reunion; level < path.reunionEnd; level++) levels.push(level);
+	if (path.branchLevels) levels.push(...path.branchLevels, ...path.sharedLevels);
+	else {
+		for (let level = path.start; level < path.end; level++) levels.push(level);
+		for (let level = path.reunion; level < path.reunionEnd; level++) levels.push(level);
+	}
 	return [...new Set(levels)];
 }
 
@@ -3292,21 +3356,31 @@ function splitPathProgressKey(path) {
 	return path.source + ':' + path.character + (path.door ? ':' + path.door : '');
 }
 
+function splitProgressOrdinal(path, level) {
+	if (!path.branchLevels) return level;
+	return [...path.branchLevels, ...path.sharedLevels].indexOf(level);
+}
+
 function recordSplitLevelReached(level) {
 	if (!isOnSplitPath(level)) return;
-	const key = splitPathProgressKey(activeSplitPath);
-	splitPathProgress[key] = Math.max(level, splitPathProgress[key] ?? activeSplitPath.start);
+	const path = activeSplitPath;
+	const key = splitPathProgressKey(path);
+	const old = splitPathProgress[key] ?? splitProgressOrdinal(path, path.start);
+	splitPathProgress[key] = Math.max(splitProgressOrdinal(path, level), old);
 }
 
 function canSelectLevel(level) {
 	if (!Number.isInteger(level) || level < 0 || level >= levelCount) return false;
 	if (playingLevelpack && activeSplitPath) {
-		const legacyKey = activeSplitPath.source + ':' + activeSplitPath.character;
-		const reached = splitPathProgress[splitPathProgressKey(activeSplitPath)] ??
-			splitPathProgress[legacyKey] ?? activeSplitPath.start;
-		return level === activeSplitPath.source || splitReplayLevels.has(level) || (isOnSplitPath(level) && level <= reached);
+		const path = activeSplitPath;
+		const legacyKey = path.source + ':' + path.character;
+		const reached = splitPathProgress[splitPathProgressKey(path)] ??
+			splitPathProgress[legacyKey] ?? splitProgressOrdinal(path, path.start);
+		return level === path.source || splitReplayLevels.has(level) ||
+			(isOnSplitPath(level) && splitProgressOrdinal(path, level) <= reached);
 	}
-	return level <= levelProgress || (playingLevelpack && splitReplayLevels.has(level));
+	return (level <= levelProgress && (!playingLevelpack || !packPathMembership[level]?.length)) ||
+		(playingLevelpack && splitReplayLevels.has(level));
 }
 
 function onLevelMapAction(x, y) {
@@ -3352,9 +3426,9 @@ function updateSplitDoor() {
 
 		pendingSplitRoute = getSplitPath(currentLevel, entrant.id, x + ',' + y);
 		const parentPath = playMode === 0 ? activeSplitPath : replaySplitPath;
-		if (isOnBranch(pendingSplitRoute.start, parentPath)) {
+		if (!pendingSplitRoute.branchLevels && isOnBranch(pendingSplitRoute.start, parentPath)) {
 			pendingSplitRoute.end = Math.min(pendingSplitRoute.end, parentPath.end);
-		} else if (isOnSharedPath(pendingSplitRoute.start, parentPath)) {
+		} else if (!pendingSplitRoute.branchLevels && isOnSharedPath(pendingSplitRoute.start, parentPath)) {
 			pendingSplitRoute.end = Math.min(pendingSplitRoute.end, parentPath.reunionEnd);
 		}
 		transitionType = 1;
@@ -5103,7 +5177,10 @@ function checkDeath(i) {
 }
 
 function heat(i) {
-	if (char[i].frozen || [ROBOTY, DORA, BOMBY, BLACK_HOLE, ICE_BLOCK].includes(char[i].id)) return;
+	if (char[i].frozen || [ROBOTY, DORA, BOMBY, BLACK_HOLE, ICE_BLOCK].includes(char[i].id)) {
+		if (char[i].heated === 1) unheat(i);
+		return;
+	}
 	if (char[i].submerged == 0) {
 		char[i].temp += char[i].heatSpeed;
 	}
@@ -5853,6 +5930,7 @@ function xOff(i) {
 }
 
 function xOff2(i) {
+	if (char[i].id === DORA) return 0;
 	return char[i].w * (Math.ceil(char[i].dire / 2) * 2 - 3) * 0.7;
 }
 
@@ -8084,7 +8162,9 @@ function closeLevelpackDescriptionDialog() {
 
 function removeLevelpackLevel(locOnPage) {
 	levelpackCreatorRemovingLevels = false;
-	lcSavedLevelpacks['l' + lcCurrentSavedLevelpack].levels.splice(levelpackCreatorPage * 8 + locOnPage, 1);
+	const pack = lcSavedLevelpacks['l' + lcCurrentSavedLevelpack];
+	const [id] = pack.levels.splice(levelpackCreatorPage * 8 + locOnPage, 1);
+	if (pack.pathMembership) delete pack.pathMembership[id];
 	saveMyLevelpacks();
 	setLevelpackCreatorPage(levelpackCreatorPage);
 }
@@ -8608,9 +8688,8 @@ function draw() {
 							}
 						}
 						const path = playMode === 0 ? activeSplitPath : replaySplitPath;
-						const atBranchEnd = isOnBranch(currentLevel, path) && currentLevel + 1 === path.end;
-						const destination = freshSplit?.start ?? (atBranchEnd && path.reunion !== undefined ?
-							path.reunion : currentLevel + 1);
+						const destination = freshSplit?.start ?? (playingLevelpack ?
+							nextPackDestination(currentLevel, path) : currentLevel + 1);
 						const routeEnded = path && !isOnSplitPath(destination, path);
 						if (playingLevelpack && !routeEnded && destination < levelCount) {
 							recordPackArrival(destination, freshSplit);
@@ -8670,7 +8749,7 @@ function draw() {
 						}
 						if (!_keysDown[37] && !_keysDown[39]) char[control].stopMoving();
 					}
-					if ((_keysDown[38] && !movesFreely(char[control])) || _keysDown[67]) {
+					if ((_keysDown[38] && !movesFreely(char[control])) || (char[control].id === BLACK_HOLE && _keysDown[67])) {
 						if (!upPress) {
 							if (recover && recoverTimer == 0) {
 								recoverTimer = 60;
@@ -8732,7 +8811,7 @@ function draw() {
 						}
 						upPress = true;
 					} else upPress = false;
-					if ((_keysDown[40] && !movesFreely(char[control]) && !char[control].ropeClimb) || _keysDown[86]) {
+					if ((_keysDown[40] && !movesFreely(char[control]) && !char[control].ropeClimb) || (char[control].id === BLACK_HOLE && _keysDown[86])) {
 						if (!downPress) {
 							if (char[control].carry) putDown(control);
 							else if (recover) {
@@ -10123,7 +10202,7 @@ function draw() {
 					// if (enableExperimentalFeatures) {
 					let isNew = lcCurrentSavedLevel==-1;
 					if (!isNew) ctx.font = '18px Helvetica';
-					drawSimpleButton(isNew?'Save Level':'Save Changes', saveLevelCreator, 675, tabWindowY + 90, 130, 30, isNew?3:5, '#ffffff', '#404040', '#666666', '#555555', {enabled:lcChangesMade});
+					drawSimpleButton(isNew?'Save Level':'Save Changes', saveEditorLevel, 675, tabWindowY + 90, 130, 30, isNew?3:5, '#ffffff', '#404040', '#666666', '#555555', {enabled:lcChangesMade});
 					ctx.font = '23px Helvetica';
 					drawSimpleButton('Save Copy', saveLevelCreatorCopy, 815, tabWindowY + 90, 130, 30, 3, '#ffffff', '#404040', '#666666', '#555555', {enabled:!isNew});
 					drawSimpleButton('New Blank Level', resetLevelCreatorChoice, 675, tabWindowY + 130, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
@@ -10518,7 +10597,7 @@ function draw() {
 						if (mouseIsDown && !pmouseIsDown) {
 							switch (lcPopUpType) {
 								case 1:
-									menuScreen = 0;
+									finishLevelCreatorExit();
 									break;
 								case 2:
 									resetLevelCreator();
@@ -11133,6 +11212,9 @@ function draw() {
 					ctx.font = '23px Helvetica';
 					drawSimpleButton('', createNewLevelpack, 68, 85, 30, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff', {alt:'Create new levelpack'});
 					ctx.drawImage(svgMyLevelsIcons[1], 68, 85, svgMyLevelsIcons[1].width/scaleFactor, svgMyLevelsIcons[1].height/scaleFactor);
+					ctx.font = '17px Helvetica';
+					drawSimpleButton('Import Pack', openPackImporter, 108, 85, 116, 30, 4, '#ffffff',
+						'#414141', '#575757', '#575757');
 				}
 			}
 
@@ -11304,6 +11386,9 @@ function draw() {
 
 			ctx.font = '23px Helvetica';
 			drawSimpleButton('Share to Explore', sharePackToExplore, 280, 85, 200, 30, 3, '#ffffff', '#00a0ff', '#40a0ff', '#40a0ff');
+			ctx.font = '18px Helvetica';
+			drawSimpleButton('New Level', createLevelForCurrentPack, 490, 85, 116, 30, 4,
+				'#ffffff', '#414141', '#575757', '#575757');
 			// ctx.drawImage(svgMyLevelsIcons[3], 188, 85);
 
 			if (levelpackCreatorRemovingLevels) {

@@ -13,10 +13,11 @@
 	<meta name="theme-color" content="#c92b20">
 	<meta name="twitter:card" content="summary_large_image">
 	<link rel="shortcut icon" type="image/x-icon" href="./visuals/blocks/b0001.svg" />
-	<link rel="stylesheet" href="style.css?v=shared-paths-1" type="text/css"/>
-	<script src="split-mechanics.js?v=half-blocks-1"></script>
+	<link rel="stylesheet" href="style.css?v=update2-1" type="text/css"/>
+	<script src="split-mechanics.js?v=update2-1"></script>
 	<script src="update2.js?v=update2-1"></script>
-	<script src="5b.js?v=half-blocks-1"></script>
+	<script src="update2-routes.js?v=update2-1"></script>
+	<script src="5b.js?v=update2-1"></script>
 </head>
 <body style="overflow:hidden;">
 <div id="center">
@@ -26,6 +27,8 @@
 		<label for="levelpack-path">Path</label>
 		<select id="levelpack-path" name="path" required></select>
 		<button type="submit" disabled>Add Level</button>
+		<label class="shared-path-picker" hidden><input type="checkbox" name="shared"> Share across routes</label>
+		<span class="shared-path-help" hidden>Hold Ctrl or Command to select multiple routes.</span>
 		<p role="alert"></p>
 	</form>
 	<p class="bottomtext">An HTML5 port of Cary Huang's <a href="https://bfdi.tv/5b/">BFDIA 5b</a>. Explore is powered by <a href="https://5beam.zelo.dev/">Zelo101's 5beam</a>.</p>
@@ -61,6 +64,18 @@
 	<div class="character-results" aria-label="Search results"></div>
 	<p data-no-results hidden>No matching characters or objects.</p>
 	<form method="dialog" class="dialog-actions"><button>Cancel</button></form>
+</dialog>
+<dialog id="pack-importer" class="game-dialog" aria-labelledby="pack-importer-title">
+	<h2 id="pack-importer-title">Import Level Pack</h2>
+	<form>
+		<label>Pack name <input name="title" type="text"></label>
+		<label>Exported pack text <textarea name="data" rows="9" required autofocus></textarea></label>
+		<p role="alert"></p>
+		<div class="dialog-actions">
+			<button type="button" onclick="this.closest('dialog').close()">Cancel</button>
+			<button type="submit">Import Pack</button>
+		</div>
+	</form>
 </dialog>
 </body>
 </html>

@@ -32,6 +32,7 @@ const UPDATE2_TUNING = {
 	iceMeltSeconds: 3,
 	bombyIgnitionSeconds: 0.5,
 	blackHolePull: 0.22,
+	blackHolePreservesPlates: true,
 	bottleFullWeight: 0.48,
 };
 
@@ -107,6 +108,18 @@ function drawUpdate2Entity(context, entity) {
 		context.fillStyle = '#298bc4a0';
 		context.fillRect(entity.x - entity.w * .85, entity.y - entity.h * .46, entity.w * 1.7, entity.h * .38);
 	}
+	if (entity.splashUntil > levelTimer || entity.blastUntil > levelTimer) {
+		const blast = entity.blastUntil > levelTimer;
+		const remaining = (blast ? entity.blastUntil : entity.splashUntil) - levelTimer;
+		context.save();
+		context.globalAlpha *= Math.min(1, remaining / 10);
+		context.strokeStyle = blast ? '#ffc148' : '#68d4f6';
+		context.lineWidth = 2;
+		context.beginPath();
+		context.arc(entity.x, entity.y - entity.h / 2, 2 * TILE_SIZE - remaining * 2, 0, 2 * Math.PI);
+		context.stroke();
+		context.restore();
+	}
 	if (entity.fuseUntil) {
 		context.fillStyle = '#ff9735';
 		context.beginPath();
@@ -129,9 +142,10 @@ function movesFreely(entity) {
 
 function changeBottleFill(index) {
 	const entity = char[index];
-	const inWater = inLiquid(entity, 130);
+	const inWater = forOverlappingTiles(entity.x, entity.y + 0.02, entity.w, entity.h, tile => tile === 130);
 	if (!entity.filled && !inWater) return false;
 	entity.filled = !entity.filled;
+	if (entity.filled && entity.submerged === 1) entity.onob = false;
 	const weight = entity.filled ? UPDATE2_TUNING.bottleFullWeight : UPDATE2_ENTITIES.get(BOTTLE).weight;
 	const delta = weight - entity.weight;
 	entity.weight = weight;
@@ -143,6 +157,7 @@ function changeBottleFill(index) {
 		rippleWeight(carrier, Math.abs(delta), Math.sign(delta));
 	}
 	if (!entity.filled) {
+		entity.splashUntil = levelTimer + 15;
 		for (const [i, bug] of char.entries()) {
 			if (isIceBug(bug) && Math.abs(entity.x - bug.x) < TILE_SIZE * 2 &&
 				Math.abs(entity.y - entity.h / 2 - (bug.y - bug.h / 2)) < TILE_SIZE * 2) freezeCharacter(i);
@@ -173,6 +188,7 @@ function visitTileArea(left, top, right, bottom, visit) {
 function explodeBomby(index) {
 	const entity = char[index];
 	entity.fuseUntil = 0;
+	entity.blastUntil = levelTimer + 18;
 	let changed = false;
 	visitTileArea(entity.x - 60, entity.y - entity.h / 2 - 60,
 		entity.x + 60, entity.y - entity.h / 2 + 60, (row, col) => {
@@ -265,8 +281,10 @@ function moveBlackHole(index) {
 		visitTileArea(Math.min(x, oldX) - hole.w, Math.min(y, oldY) - hole.h,
 			Math.max(x, oldX) + hole.w, Math.max(y, oldY), (row, col) => {
 				const tile = thisLevel[row][col];
-				// Skip empty portions of half blocks and preserve exits, liquids and switches.
-				if (solidTile(tile) && !blockProperties[tile][11] && !blockProperties[tile][12] &&
+				// Absorb only collision terrain that the body actually enters.
+				const props = blockProperties[tile];
+				const plate = props[11] >= 13;
+				if (props.slice(0, 4).some(Boolean) && !props[14] && !(plate && UPDATE2_TUNING.blackHolePreservesPlates) &&
 					tileOverlapsY(tile, row, y - hole.h, y) &&
 					x + hole.w > col * TILE_SIZE && x - hole.w < (col + 1) * TILE_SIZE) {
 					thisLevel[row][col] = 0;
@@ -313,7 +331,7 @@ function bellRope(x, bodyTop) {
 	const seen = new Set([start.join(',')]);
 	for (let index = 0; index < queue.length && index < 6000; index++) {
 		const node = queue[index];
-		if (ropeSegmentClear(...node.point, ...anchor)) {
+		if (node.row < 0 || ropeSegmentClear(...node.point, ...anchor)) {
 			const points = [anchor, node.point];
 			for (let parent = node.parent; parent >= 0; parent = queue[parent].parent) points.push(queue[parent].point);
 			return points;
@@ -450,6 +468,12 @@ function appendTeardropPart(entity, x, y) {
 	const data = charD[TEARDROP];
 	const part = new Character(TEARDROP,x,y,x,y,10,data[0],data[1],data[2],data[2],data[3],data[4],data[6],data[8],0);
 	part.dropGroup = entity.dropGroup ?? entity;
+	const reusable = char.findIndex(other => other.id === TEARDROP && other.charState === 0 && other.dropGroup === part.dropGroup);
+	if (reusable >= 0) {
+		char[reusable] = part;
+		charCount2++;
+		return part;
+	}
 	const oldCount = charCount;
 	const formerControl = charDepths[oldCount * 2];
 	const formerCarried = charDepths[oldCount * 2 + 1];
@@ -468,7 +492,10 @@ function appendTeardropPart(entity, x, y) {
 function splitTeardrop(index) {
 	const entity = char[index];
 	const parts = teardropParts(entity);
-	if (parts.length >= 3 || entity.carry || ifCarried(index)) return false;
+	const group = entity.dropGroup ?? entity;
+	const occupied = char.filter(part => part.id === TEARDROP && part.charState > 0 &&
+		(part.dropGroup ?? part) === group).length;
+	if (occupied >= 3 || parts.length !== occupied || entity.carry || ifCarried(index)) return false;
 	const size = parts.length === 1 ? 1.5 : 0.5;
 	const width = size * TILE_SIZE;
 	const position = [-1, 1].map(side => entity.x + side * (width + 2))
