@@ -486,9 +486,27 @@ function drawDavid(ctx, david) {
 	ctx.restore();
 }
 
+function poisonProgress(entity) {
+	if (!entity.poisonUntil) return 0;
+	const remaining = entity.poisonUntil - levelTimer;
+	return Math.max(0, Math.min(1, (GAME_TICKS_PER_SECOND - remaining) / (GAME_TICKS_PER_SECOND - 1)));
+}
+
+function applyPoisonTint(context, entity) {
+	const progress = poisonProgress(entity);
+	if (!progress) return;
+	const tint = 'grayscale(' + progress + ') sepia(' + progress + ') hue-rotate(' +
+		(65 * progress) + 'deg) saturate(' + (1 + 4 * progress) + ')';
+	context.filter = context.filter === 'none' ? tint : context.filter + ' ' + tint;
+}
+
 function drawSplitCharacterEffects(ctx, entity) {
 	if (entity.poisonUntil) {
-		ctx.fillStyle = '#a740bd';
+		const progress = poisonProgress(entity);
+		const red = Math.round(167 - progress * 106);
+		const green = Math.round(64 + progress * 151);
+		const blue = Math.round(189 - progress * 118);
+		ctx.fillStyle = 'rgb(' + red + ',' + green + ',' + blue + ')';
 		ctx.beginPath();
 		ctx.arc(entity.x, entity.y - entity.h - 6, 4, 0, Math.PI * 2);
 		ctx.fill();

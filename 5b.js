@@ -4085,6 +4085,7 @@ function drawCharacters(context) {
 
 			context.save();
 			if (char[i].frozen) context.filter = 'grayscale(1) sepia(1) hue-rotate(155deg) saturate(2.8)';
+			if (char[i].poisonUntil) applyPoisonTint(context, char[i]);
 			if (char[i].charState >= 3) {
 				if (qTimer > 0 || char[i].justChanged >= 1) {
 					var littleJump = 0;
