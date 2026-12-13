@@ -569,20 +569,16 @@ async function openMechanicsTestLevel() {
 function getPackArrival() {
 	const arrival = (playMode === 0 ? packArrivals : replayArrivals)[currentLevel];
 	if (arrival) return arrival;
-	// Older saves remember the route, but only its first level should load with a split roster.
+	// Older saves can still use the route to select the first controlled character.
 	const path = playMode === 0 ? activeSplitPath : replaySplitPath;
-	if (path?.start !== currentLevel) return null;
-	return {entrant: path.character, excluded: startLocations[path.source]
-		.filter(spawn => spawn[5] >= 9 && spawn[0] !== path.character).map(spawn => spawn[0])};
+	return path?.start === currentLevel ? {entrant: path.character} : null;
 }
 
 function getPackCast(spawns, arrival) {
 	const cast = [];
 	for (const spawn of spawns) {
-		const [id, x, , y, , state] = spawn;
+		const [, x, , y, , state] = spawn;
 		if (playingLevelpack && (x < 0 || y < 0)) continue;
-		const isPartyMember = id < 35 && (state >= 9 || state === 1);
-		if (isPartyMember && arrival?.excluded?.includes(id)) continue;
 		cast.push({spawn, state});
 	}
 	if (arrival?.anchor === undefined) return cast;
@@ -613,10 +609,7 @@ function normalGateReady() {
 function recordPackArrival(destination, split) {
 	const arrivals = playMode === 0 ? packArrivals : replayArrivals;
 	if (split) {
-		arrivals[destination] = {entrant: split.character, excluded: char
-			.filter(entity => entity.id !== split.character && (entity.charState >= 9 || entity.pcharState >= 9 ||
-				(entity.frozen && entity.unfrozenState >= 9)))
-			.map(entity => entity.id)};
+		arrivals[destination] = {entrant: split.character};
 		return;
 	}
 	const [anchor] = packSacrifices();
