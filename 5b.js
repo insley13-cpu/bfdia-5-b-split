@@ -511,7 +511,10 @@ function readSplitRoutes(line, grid) {
 			if (!door || grid?.[door.y]?.[door.x] !== SPLIT_DOOR || !Array.isArray(door.routes)) return [];
 			const routes = door.routes.filter(route => route && Number.isInteger(route.character) &&
 				names[route.character] && typeof route.destination === 'string' && route.destination.trim())
-				.map(({character, destination}) => ({character, destination: destination.trim()}));
+				.map(({character, destination, reunion}) => ({
+					character, destination: destination.trim(),
+					...(typeof reunion === 'string' && reunion.trim() ? {reunion: reunion.trim()} : {})
+				}));
 			return [{x: door.x, y: door.y, routes}];
 		});
 	} catch (error) {
@@ -2661,27 +2664,37 @@ function selectLevelForPack(id) {
 	const titles = sections.map(({title}) => title);
 	const candidate = level && readPackLevelInfo(level.data);
 	const title = candidate?.title.trim();
-	const isDestination = sections.some(({doors}) =>
-		doors.some(({routes}) => routes.some(route => route.destination === title)));
+	const configuredRoutes = sections.flatMap(({doors}) => doors.flatMap(({routes}) => routes));
+	const isDestination = configuredRoutes.some(route => route.destination === title);
+	const isReunion = !!title && configuredRoutes.some(route => route.reunion === title);
+	const isPathStart = isDestination || isReunion;
 	const alreadyInPack = titles.some(name => name.trim() === title);
 	const placements = [];
 
-	if (!isDestination || !alreadyInPack) {
+	if (!isPathStart || !alreadyInPack) {
 		sections.forEach(({doors, title: sourceTitle}, source) => {
 			const siblingRoutes = doors.flatMap(door => door.routes);
 			for (const {x, y, routes} of doors) {
 				const doorLabel = doors.length > 1 ? ', column ' + (x + 1) + ', row ' + (y + 1) : '';
 				for (const route of routes) {
-					if (isDestination && (route.destination !== title || !candidate.playable.has(route.character))) continue;
 					const path = findSplitPath(source, route.character, routes, titles,
-						(level, character) => sections[level].playable.has(character), siblingRoutes);
+						(level, character) => sections[level].playable.has(character), siblingRoutes, configuredRoutes);
+					if (route.reunion && (isReunion ? route.reunion === title : !isDestination && path?.reunion !== undefined)) {
+						const key = 'shared:' + route.reunion;
+						if (!placements.some(placement => placement.key === key)) {
+							placements.push({key, label: 'Shared path at ' + route.reunion,
+								index: path?.reunionEnd ?? pack.levels.length});
+						}
+					}
+					if (isReunion || (isDestination && (route.destination !== title ||
+						!candidate.playable.has(route.character)))) continue;
 					if (!path && !isDestination) continue;
 					const label = names[route.character] + '’s path from ' + (source + 1) + '. ' + sourceTitle + doorLabel;
 					placements.push({key: [source, x, y, route.character].join(':'), label, index: path?.end ?? pack.levels.length});
 				}
 			}
 		});
-		if (!isDestination) placements.push({key: 'pack-end', label: 'End of pack', index: pack.levels.length});
+		if (!isPathStart) placements.push({key: 'pack-end', label: 'End of pack', index: pack.levels.length});
 	}
 
 	const select = levelpackPathForm.elements.path;
@@ -2697,7 +2710,7 @@ function selectLevelForPack(id) {
 	levelTitle.textContent = level?.title ?? 'Choose a level below';
 	levelTitle.title = level?.title ?? '';
 	levelpackPathForm.querySelector('[role="alert"]').textContent = placements.length ? '' : alreadyInPack ?
-		'A Split Door destination needs a unique level name.' :
+		'A Split Door destination or reunion needs a unique level name.' :
 		'Make the assigned character playable in this level before adding it as their destination.';
 	updateLevelpackAddButton();
 }
@@ -3053,10 +3066,11 @@ function setupSplitDoorSettings() {
 	form.elements.door.onchange = () => drawSplitRouteFields();
 	form.addEventListener('submit', event => {
 		event.preventDefault();
-		const routes = [...form.querySelectorAll('[data-character]')].map(input => ({
-			character: Number(input.dataset.character),
-			destination: input.value.trim()
-		})).filter(route => route.destination);
+		const routes = [...form.querySelectorAll('[data-character]')].map(input => {
+			const character = Number(input.dataset.character);
+			const reunion = form.querySelector('[data-reunion="' + character + '"]').value.trim();
+			return {character, destination: input.value.trim(), ...(reunion ? {reunion} : {})};
+		}).filter(route => route.destination);
 		const error = form.querySelector('[role="alert"]');
 		if (new Set(routes.map(route => route.destination)).size !== routes.length) {
 			error.textContent = 'Choose a different destination for each character.';
@@ -3064,6 +3078,11 @@ function setupSplitDoorSettings() {
 		}
 		if (routes.some(route => route.destination === myLevelInfo.name.trim())) {
 			error.textContent = 'Choose destinations other than this level.';
+			return;
+		}
+		if (routes.some(route => route.reunion && (route.reunion === myLevelInfo.name.trim() ||
+			routes.some(other => other.destination === route.reunion)))) {
+			error.textContent = 'Choose a separate level for the reunion.';
 			return;
 		}
 		const [x, y] = form.elements.door.value.split(',').map(Number);
@@ -3089,14 +3108,22 @@ function drawSplitRouteFields() {
 		.filter(([id, x, y, state]) => names[id] && x >= 0 && y >= 0 && state >= 9)
 		.map(([id]) => id))];
 	form.querySelector('.split-route').replaceChildren(...eligible.map(id => {
-		const label = document.createElement('label');
-		label.textContent = names[id];
-		const input = document.createElement('input');
-		input.setAttribute('list', 'split-level-names');
-		input.dataset.character = id;
-		input.value = routes.find(route => route.character === id)?.destination ?? '';
-		label.append(input);
-		return label;
+		const fields = document.createElement('fieldset');
+		const name = document.createElement('legend');
+		name.textContent = names[id];
+		fields.append(name);
+		const route = routes.find(route => route.character === id);
+		for (const [key, caption] of [['character', 'Destination'], ['reunion', 'Rejoin at (optional)']]) {
+			const label = document.createElement('label');
+			label.textContent = caption;
+			const input = document.createElement('input');
+			input.setAttribute('list', 'split-level-names');
+			input.dataset[key] = id;
+			input.value = (key === 'character' ? route?.destination : route?.reunion) ?? '';
+			label.append(input);
+			fields.append(label);
+		}
+		return fields;
 	}));
 	form.querySelector('[role="alert"]').textContent = '';
 }
@@ -3130,27 +3157,58 @@ function getSplitPath(source, character, doorKey) {
 	const door = doors.find(({x, y, routes}) => (!doorKey || doorKey === x + ',' + y) &&
 		routes.some(route => route.character === character));
 	const path = findSplitPath(source, character, door?.routes, levelName, findSplitSpawn,
-		doors.flatMap(({routes}) => routes));
+		doors.flatMap(({routes}) => routes),
+		splitDoorRoutesByLevel.flatMap(doors => doors.flatMap(({routes}) => routes)));
 	return path && {...path, door: door.x + ',' + door.y};
 }
 
-function findSplitPath(source, character, routes, titles, hasPlayable, siblingRoutes = routes) {
+function findSplitPath(source, character, routes, titles, hasPlayable, siblingRoutes = routes, packRoutes = siblingRoutes) {
 	const route = routes?.find(route => route.character === character);
 	if (!route) return null;
-	const start = titles.findIndex(name => name.trim() === route.destination);
-	if (start < 0 || start === source || titles.findLastIndex(name => name.trim() === route.destination) !== start ||
-		!hasPlayable(start, character)) return null;
+	const start = uniquePackLevel(titles, route.destination);
+	if (start < 0 || start === source || !hasPlayable(start, character)) return null;
 
-	const otherDestinations = siblingRoutes.map(other => other.destination).filter(destination => destination !== route.destination);
+	const reunion = route.reunion ? uniquePackLevel(titles, route.reunion) : -1;
+	const joiningRoutes = route.reunion ? packRoutes.filter(other => other.reunion === route.reunion) : [];
+	const boundaries = new Set([...siblingRoutes, ...joiningRoutes].flatMap(other => [other.destination, other.reunion]));
+	boundaries.delete(route.destination);
+	const end = nextPathBoundary(titles, start, source, boundaries);
+	if (reunion <= start || reunion === source) return {source, character, start, end};
+
+	const sharedBoundaries = new Set(packRoutes.flatMap(other => [other.destination, other.reunion]));
+	sharedBoundaries.delete(route.reunion);
+	return {source, character, start, end, reunion,
+		reunionEnd: nextPathBoundary(titles, reunion, -1, sharedBoundaries)};
+}
+
+function uniquePackLevel(titles, title) {
+	const index = titles.findIndex(name => name.trim() === title);
+	return titles.findLastIndex(name => name.trim() === title) === index ? index : -1;
+}
+
+function nextPathBoundary(titles, start, source, boundaries) {
 	let end = start + 1;
-	while (end < titles.length && end !== source && !otherDestinations.includes(titles[end].trim())) {
-		end++;
-	}
-	return {source, character, start, end};
+	while (end < titles.length && end !== source && !boundaries.has(titles[end].trim())) end++;
+	return end;
+}
+
+function isOnBranch(level, path) {
+	return !!path && level >= path.start && level < path.end;
+}
+
+function isOnSharedPath(level, path) {
+	return !!path && level >= path.reunion && level < path.reunionEnd;
 }
 
 function isOnSplitPath(level, path = activeSplitPath) {
-	return !!path && level >= path.start && level < path.end;
+	return isOnBranch(level, path) || isOnSharedPath(level, path);
+}
+
+function visibleSplitLevels(path) {
+	const levels = [...splitReplayLevels, path.source];
+	for (let level = path.start; level < path.end; level++) levels.push(level);
+	for (let level = path.reunion; level < path.reunionEnd; level++) levels.push(level);
+	return [...new Set(levels)];
 }
 
 function splitPathProgressKey(path) {
@@ -3217,8 +3275,10 @@ function updateSplitDoor() {
 
 		pendingSplitRoute = getSplitPath(currentLevel, entrant.id, x + ',' + y);
 		const parentPath = playMode === 0 ? activeSplitPath : replaySplitPath;
-		if (isOnSplitPath(pendingSplitRoute.start, parentPath)) {
+		if (isOnBranch(pendingSplitRoute.start, parentPath)) {
 			pendingSplitRoute.end = Math.min(pendingSplitRoute.end, parentPath.end);
+		} else if (isOnSharedPath(pendingSplitRoute.start, parentPath)) {
+			pendingSplitRoute.end = Math.min(pendingSplitRoute.end, parentPath.reunionEnd);
 		}
 		transitionType = 1;
 		wipeTimer = 29;
@@ -3541,10 +3601,9 @@ function drawLevelMap() {
 	if (path) {
 		ctx.font = 'bold 22px Helvetica';
 		ctx.textAlign = 'left';
-		ctx.fillText(names[path.character] + ' route', 45, 125);
+		ctx.fillText(isOnSharedPath(levelProgress, path) ? 'Shared path' : names[path.character] + ' route', 45, 125);
 	}
-	const visibleLevels = path ? [...new Set([...splitReplayLevels, path.source,
-		...Array.from({length: path.end - path.start}, (_, i) => path.start + i)])] :
+	const visibleLevels = path ? visibleSplitLevels(path) :
 		Array.from({length: playingLevelpack ? levelCount : 133}, (_, i) => i);
 	for (let slot = 0; slot < visibleLevels.length; slot++) {
 		const i = visibleLevels[slot];
@@ -8336,7 +8395,7 @@ function draw() {
 		case 2:
 			drawLevelMap();
 			if ((_xmouse < 587 || _ymouse < 469) && !onLevelMapAction(_xmouse, _ymouse)) {
-				const visibleCount = activeSplitPath ? activeSplitPath.end - activeSplitPath.start + 1 : levelCount;
+				const visibleCount = activeSplitPath ? visibleSplitLevels(activeSplitPath).length : levelCount;
 				const limit = playingLevelpack ? Math.max(0, 160 + Math.ceil(visibleCount / 8) * 50 - 465) : 1080;
 				if (_ymouse <= 180) {
 					cameraY = Math.min(Math.max(cameraY - (180 - _ymouse) * 0.1, 0), limit);
@@ -8384,7 +8443,9 @@ function draw() {
 							}
 						}
 						const path = playMode === 0 ? activeSplitPath : replaySplitPath;
-						const destination = freshSplit?.start ?? currentLevel + 1;
+						const atBranchEnd = isOnBranch(currentLevel, path) && currentLevel + 1 === path.end;
+						const destination = freshSplit?.start ?? (atBranchEnd && path.reunion !== undefined ?
+							path.reunion : currentLevel + 1);
 						const routeEnded = path && !isOnSplitPath(destination, path);
 						if (playingLevelpack && !routeEnded && destination < levelCount) {
 							recordPackArrival(destination, freshSplit);

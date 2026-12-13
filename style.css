@@ -103,6 +103,28 @@ p{
 	min-width: 125px;
 }
 
+.split-route fieldset {
+	box-sizing: border-box;
+	min-width: min(155px, 100%);
+	flex: 1;
+	padding: 8px;
+	border: 1px solid #c9a5eb;
+	color: #fff;
+}
+
+.split-route legend {
+	padding: 0 4px;
+	color: inherit;
+}
+
+.split-route fieldset label {
+	display: block;
+}
+
+.split-route fieldset label + label {
+	margin-top: 8px;
+}
+
 .game-dialog label,
 .game-dialog input,
 .game-dialog select {
