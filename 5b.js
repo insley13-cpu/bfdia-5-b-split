@@ -703,6 +703,9 @@ const blockProperties = [
 	// tile14 - Split Door (135)
 	[false,false,false,false,false,false,false,false,true,true,false,0,0,false,false,true,0,false],
 ];
+for (const [index, {base}] of HALF_BLOCKS.entries()) {
+	blockProperties[FIRST_HALF_BLOCK + index] = blockProperties[base].slice();
+}
 const switches = [[31,33,32,34,79,78,81,82],[51,53,52,54,133,134],[65,61,60,62,63,64],[],[],[14,16,83,85]];
 
 // [0] - hitbox width
@@ -2027,7 +2030,7 @@ let diaInfoHeight = 20;
 const charStateNames = ['', 'Dead', 'Being Recovered', 'Deadly & Moving', 'Moving', 'Deadly', 'Carryable', 'Enemy', 'Non-Playable Character', 'Rescuable', 'Playable Character'];
 const charStateNamesShort = ['', 'D', 'BR', 'D&M', 'M', 'D', 'C', 'E', 'NPC', 'R', 'P'];
 const toolNames = ['Draw Tool', 'Eraser Tool', 'Fill Rectangle Tool', 'Fill Tool', 'Eyedropper Tool', 'Selection Tool', 'Row Tool', 'Column Tool', '', 'Copy', 'Undo / Redo', 'Clear'];
-const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door'];
+const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name)];
 let charDropdown = -1;
 let charDropdownMS = -1;
 let charDropdownType;
@@ -2351,6 +2354,19 @@ async function loadingScreen() {
 	}
 	for (let i = 0; i < blockProperties.length; i++) {
 		if (i === SPLIT_DOOR) continue; // Split Door is drawn directly.
+		const half = halfBlock(i);
+		if (half) {
+			const source = svgTiles[half.base];
+			const crop = document.createElement('canvas');
+			crop.width = source.width;
+			crop.height = source.height;
+			const top = half.offset * scaleFactor;
+			const height = HALF_TILE_SIZE * scaleFactor;
+			crop.getContext('2d').drawImage(source, 0, top, crop.width, height, 0, top, crop.width, height);
+			svgTiles[i] = crop;
+			svgTilesVB[i] = svgTilesVB[half.base];
+			continue;
+		}
 		let id = i.toString().padStart(4, '0');
 		if (blockProperties[i][16] == 1 || (blockProperties[i][15] && blockProperties[i][16] == 0)) {
 			svgTiles[i] = await createImage(resourceData['blocks/b' + id + '.svg']);
@@ -4015,9 +4031,17 @@ function drawStaticTiles() {
 			for (let i = 0; i < tileShadows[y][x].length; i++) {
 				osctx2.drawImage(svgShadows[tileShadows[y][x][i] - 1], x * 30, y * 30, 30, 30);
 			}
+			const half = halfBlock(thisLevel[y][x]);
+			if (half && tileBorders[y][x].length) {
+				osctx2.save();
+				osctx2.beginPath();
+				osctx2.rect(x * TILE_SIZE, y * TILE_SIZE + half.offset, TILE_SIZE, HALF_TILE_SIZE);
+				osctx2.clip();
+			}
 			for (let i = 0; i < tileBorders[y][x].length; i++) {
 				osctx2.drawImage(svgTileBorders[tileBorders[y][x][i] - 1], x * 30, y * 30, 30, 30);
 			}
+			if (half && tileBorders[y][x].length) osctx2.restore();
 		}
 	}
 }
@@ -4846,7 +4870,7 @@ function setCamera() {
 }
 
 function checkButton(i) {
-	if (char[i].onob) {
+	if (char[i].onob && char[i].y % TILE_SIZE !== HALF_TILE_SIZE) {
 		let yTile = Math.ceil(char[i].y / 30);
 		if (yTile >= 0 && yTile <= levelHeight - 1) {
 			let num;
@@ -5128,19 +5152,26 @@ function safeToStandAt(x, y) {
 }
 
 function getBlockTypeAt(x, y) {
-	return thisLevel[Math.floor(y / 30)][Math.floor(x / 30)];
+	const row = Math.floor(y / TILE_SIZE);
+	const tile = thisLevel[row]?.[Math.floor(x / TILE_SIZE)];
+	const half = halfBlock(tile);
+	return half && (y < row * TILE_SIZE + half.offset || y >= row * TILE_SIZE + half.offset + HALF_TILE_SIZE)
+		? 0 : tile;
 }
 
 function verticalProp(i, sign, prop, x, y) {
 	let includeHeight = -0.5 * sign + 0.5;
-	let yTile = Math.floor((y - char[i].h * includeHeight) / 30);
+	let edge = y - char[i].h * includeHeight;
+	let yTile = Math.floor(edge / 30);
 	if (prop <= 3 && sign == -1 && yTile == -1) {
 		return true;
 	}
 	if (prop >= 4 && prop <= 7) {
 		for (let j = Math.floor((x - char[i].w) / 30); j <= Math.floor((x + char[i].w - 0.01) / 30); j++) {
 			if (!outOfRange(j, yTile)) {
-				if (blockProperties[thisLevel[yTile][j]][prop - 4] && !blockProperties[thisLevel[yTile][j]][prop]) {
+				const tile = thisLevel[yTile][j];
+				if (blockProperties[tile][prop - 4] && !blockProperties[tile][prop] &&
+					tileOverlapsY(tile, yTile, edge, edge + 0.01)) {
 					return false;
 				}
 			}
@@ -5148,8 +5179,9 @@ function verticalProp(i, sign, prop, x, y) {
 	}
 	for (let j = Math.floor((x - char[i].w) / 30); j <= Math.floor((x + char[i].w - 0.01) / 30); j++) {
 		if (!outOfRange(j, yTile)) {
-			if (blockProperties[thisLevel[yTile][j]][prop]) {
-				if (prop != 1 || !ifCarried(i) || allSolid(thisLevel[yTile][j])) {
+			const tile = thisLevel[yTile][j];
+			if (blockProperties[tile][prop] && !(prop <= 1 && halfBlock(tile))) {
+				if (prop != 1 || !ifCarried(i) || allSolid(tile)) {
 					return true;
 				}
 			}
@@ -5166,10 +5198,14 @@ function horizontalProp(i, sign, prop, x, y) {
 	if (prop >= 4 && prop <= 7) {
 		for (let j = Math.floor((y - char[i].h) / 30); j <= Math.floor((y - 0.01) / 30); j++) {
 			if (!outOfRange(xTile, j) && !outOfRange(xTile - sign, j)) {
+				const tile = thisLevel[j][xTile];
+				const previousTile = thisLevel[j][xTile - sign];
 				if (
-					blockProperties[thisLevel[j][xTile]][prop - 4] &&
-					!blockProperties[thisLevel[j][xTile - sign]][prop - 4] &&
-					!blockProperties[thisLevel[j][xTile]][prop]
+					blockProperties[tile][prop - 4] &&
+					tileOverlapsY(tile, j, y - char[i].h, y) &&
+					!(blockProperties[previousTile][prop - 4] &&
+						tileOverlapsY(previousTile, j, y - char[i].h, y)) &&
+					!blockProperties[tile][prop]
 				) {
 					return false;
 				}
@@ -5178,7 +5214,8 @@ function horizontalProp(i, sign, prop, x, y) {
 	}
 	for (let j = Math.floor((y - char[i].h) / 30); j <= Math.floor((y - 0.01) / 30); j++) {
 		if (!outOfRange(xTile, j)) {
-			if (blockProperties[thisLevel[j][xTile]][prop]) {
+			const tile = thisLevel[j][xTile];
+			if (blockProperties[tile][prop] && tileOverlapsY(tile, j, y - char[i].h, y)) {
 				return true;
 			}
 		}
@@ -5239,6 +5276,7 @@ function centered(i, len) {
 }
 
 function onlyConveyorsUnder(i) {
+	if (char[i].y % TILE_SIZE === HALF_TILE_SIZE) return 0;
 	let yTile = Math.floor(char[i].y / 30 + 0.5);
 	let min = Math.floor((char[i].x - char[i].w) / 30);
 	let max = Math.floor((char[i].x + char[i].w - 0.01) / 30);
@@ -5439,14 +5477,18 @@ function stopCarrierY(i, y, canCornerHang) {
 			}
 		}
 		if (char[i].carriedBy != -1) {
-			char[char[i].carriedBy].vy = 0;
-			char[char[i].carriedBy].y = y + yOff(i);
+			const carrierIndex = char[i].carriedBy;
+			const carrier = char[carrierIndex];
+			carrier.vy = 0;
+			carrier.y = y + yOff(i);
+			const halfSurface = halfBlockVerticalSurface(carrier, 1, carrier.x, carrier.x);
 			if (
-				newTileDown(char[i].carriedBy) &&
-				verticalProp(char[i].carriedBy, 1, 1, char[char[i].carriedBy].x, char[char[i].carriedBy].y)
+				newTileDown(carrierIndex) &&
+				verticalProp(carrierIndex, 1, 1, carrier.x, carrier.y)
 			) {
-				char[char[i].carriedBy].y = Math.floor(char[char[i].carriedBy].y / 30) * 30;
+				carrier.y = Math.floor(carrier.y / 30) * 30;
 			}
+			if (halfSurface !== null) carrier.y = Math.min(carrier.y, halfSurface);
 		}
 	}
 }
@@ -7093,7 +7135,7 @@ function readLevelString(str) {
 					myLevel[1][y][x] =
 						111 * tileIDFromChar(lines[i + y].charCodeAt(x * 2)) +
 						tileIDFromChar(lines[i + y].charCodeAt(x * 2 + 1));
-					if (myLevel[1][y][x] > blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
+					if (myLevel[1][y][x] >= blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
 				}
 			}
 		}
@@ -7105,7 +7147,7 @@ function readLevelString(str) {
 					myLevel[1][y][x] = 0;
 				} else {
 					myLevel[1][y][x] = tileIDFromChar(lines[i + y].charCodeAt(x));
-					if (myLevel[1][y][x] > blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
+					if (myLevel[1][y][x] >= blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
 				}
 			}
 		}
@@ -7283,7 +7325,7 @@ function readExploreLevelString(str) {
 					myLevel[1][y][x] =
 						111 * tileIDFromChar(lines[i + y].charCodeAt(x * 2)) +
 						tileIDFromChar(lines[i + y].charCodeAt(x * 2 + 1));
-					if (myLevel[1][y][x] > blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
+					if (myLevel[1][y][x] >= blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
 				}
 			}
 		}
@@ -7295,7 +7337,7 @@ function readExploreLevelString(str) {
 					myLevel[1][y][x] = 0;
 				} else {
 					myLevel[1][y][x] = tileIDFromChar(lines[i + y].charCodeAt(x));
-					if (myLevel[1][y][x] > blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
+					if (myLevel[1][y][x] >= blockProperties.length || myLevel[1][y][x] < 0) myLevel[1][y][x] = 0;
 				}
 			}
 		}
@@ -8836,14 +8878,20 @@ function draw() {
 							stopY = -1;
 						}
 					}
+					const verticalDirection = Math.sign(char[i].y - char[i].py);
+					const fullSurface = stopY === 1 ? Math.floor(char[i].y / TILE_SIZE) * TILE_SIZE :
+						Math.ceil((char[i].y - char[i].h) / TILE_SIZE) * TILE_SIZE + char[i].h;
+					let halfSurface = halfBlockVerticalSurface(char[i], verticalDirection);
+					if (halfSurface !== null &&
+						(stopY === 0 || (halfSurface - fullSurface) * verticalDirection < 0)) {
+						stopY = verticalDirection;
+						if (stopY === 1 && halfSurface < Math.floor(char[i].y / TILE_SIZE) * TILE_SIZE) toBounce = false;
+					} else {
+						halfSurface = null;
+					}
 					if (stopX != 0 && stopY != 0) {
 						// two coordinates changed at once! Make sure snags don't happen
-						if (stopY == 1) {
-							y = Math.floor(char[i].y / 30) * 30;
-						}
-						if (stopY == -1) {
-							y = Math.ceil((char[i].y - char[i].h) / 30) * 30 + char[i].h;
-						}
+						y = halfSurface ?? fullSurface;
 						if (!horizontalProp(i, stopX, stopX / 2 + 2.5, char[i].x, y)) {
 							stopX = 0;
 						} else {
@@ -8853,8 +8901,14 @@ function draw() {
 							if (stopX == -1) {
 								x = Math.ceil((char[i].x - char[i].w) / 30) * 30 + char[i].w;
 							}
-							if (!verticalProp(i, stopY, stopY / 2 + 0.5, x, char[i].y)) {
+							const halfAtWall = halfSurface === null ? null :
+								halfBlockVerticalSurface(char[i], stopY, char[i].px, x);
+							if (halfSurface !== null && halfAtWall !== null) {
+								halfSurface = halfAtWall;
+							} else if (!verticalProp(i, stopY, stopY / 2 + 0.5, x, char[i].y)) {
 								stopY = 0;
+							} else {
+								halfSurface = null;
 							}
 						}
 					}
@@ -8887,7 +8941,7 @@ function draw() {
 					}
 					if (stopY != 0) {
 						if (stopY == 1) {
-							y = Math.floor(char[i].y / 30) * 30;
+							y = halfSurface ?? Math.floor(char[i].y / 30) * 30;
 							if (!ifCarried(i)) cornerHangTimer = 0;
 							fallOff(i);
 							land(i, y, 0);
@@ -8900,7 +8954,7 @@ function draw() {
 							if (char[i].id == 3 && char[i].temp > 50) {
 								char[i].temp = 0;
 							}
-							y = Math.ceil((char[i].y - char[i].h) / 30) * 30 + char[i].h;
+							y = halfSurface ?? (Math.ceil((char[i].y - char[i].h) / 30) * 30 + char[i].h);
 							char[i].y = y;
 							char[i].vy = 0;
 							bumpHead(i);
@@ -8964,10 +9018,13 @@ function draw() {
 							fallOff(i);
 						}
 					} else if (char[i].onob) {
-						if (!ifCarried(i) && char[i].standingOn == -1) {
+						const onHalfBlock = halfBlockSupports(char[i]);
+						if (!onHalfBlock && char[i].y % TILE_SIZE !== HALF_TILE_SIZE &&
+							!ifCarried(i) && char[i].standingOn == -1) {
 							char[i].y = Math.round(char[i].y / 30) * 30;
 						}
-						if (!verticalProp(i, 1, 1, char[i].x, char[i].y)) {
+						if (!onHalfBlock &&
+							(char[i].y % TILE_SIZE === HALF_TILE_SIZE || !verticalProp(i, 1, 1, char[i].x, char[i].y))) {
 							char[i].onob = false;
 							aboveFallOff(i);
 							if (ifCarried(i)) {

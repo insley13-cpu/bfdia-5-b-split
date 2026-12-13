@@ -1,6 +1,16 @@
 // These timers count gameplay ticks, so pausing never consumes an ability or status timer.
 const GAME_TICKS_PER_SECOND = 60;
 const TILE_SIZE = 30;
+const HALF_TILE_SIZE = TILE_SIZE / 2;
+const FIRST_HALF_BLOCK = 136;
+const HALF_BLOCKS = [
+	{base: 1, offset: 0, name: 'Red Ground Block (Top Half)'},
+	{base: 1, offset: HALF_TILE_SIZE, name: 'Red Ground Block (Bottom Half)'},
+	{base: 10, offset: 0, name: 'Green Ground Block (Top Half)'},
+	{base: 10, offset: HALF_TILE_SIZE, name: 'Green Ground Block (Bottom Half)'},
+	{base: 73, offset: 0, name: 'Purple Ground Block (Top Half)'},
+	{base: 73, offset: HALF_TILE_SIZE, name: 'Purple Ground Block (Bottom Half)'},
+];
 const DAVID = 10;
 const ENEMY_STATE = 7;
 const FIRST_BUG = 11;
@@ -160,6 +170,59 @@ function activateJumpscare(index) {
 	return true;
 }
 
+function halfBlock(tile) {
+	return HALF_BLOCKS[tile - FIRST_HALF_BLOCK];
+}
+
+function tileOverlapsY(tile, row, top, bottom) {
+	const half = halfBlock(tile);
+	if (!half) return true;
+	const surface = row * TILE_SIZE + half.offset;
+	return bottom > surface + 0.00001 && top < surface + HALF_TILE_SIZE - 0.00001;
+}
+
+function halfBlockSupports(entity) {
+	const row = Math.floor((entity.y + 0.01) / TILE_SIZE);
+	if (!thisLevel[row]) return false;
+	const left = Math.max(0, Math.floor((entity.x - entity.w + 0.01) / TILE_SIZE));
+	const right = Math.min(levelWidth - 1, Math.floor((entity.x + entity.w - 0.01) / TILE_SIZE));
+	for (let col = left; col <= right; col++) {
+		const half = halfBlock(thisLevel[row][col]);
+		if (half && Math.abs(entity.y - (row * TILE_SIZE + half.offset)) < 0.01) return true;
+	}
+	return false;
+}
+
+// The original tile sweep only checks tile boundaries. Also test the exact
+// surface of any cropped ground tile crossed by the entity's feet or head.
+function halfBlockVerticalSurface(entity, direction, fromX = entity.px, toX = entity.x) {
+	const height = direction < 0 ? entity.h : 0;
+	const start = entity.py - height;
+	const end = entity.y - height;
+	const travel = end - start;
+	if (travel * direction <= 0) return null;
+	const firstRow = Math.max(0, Math.floor((Math.min(start, end) - 0.01) / TILE_SIZE));
+	const lastRow = Math.min(levelHeight - 1, Math.floor(Math.max(start, end) / TILE_SIZE));
+	const left = Math.max(0, Math.floor((Math.min(fromX, toX) - entity.w) / TILE_SIZE));
+	const right = Math.min(levelWidth - 1, Math.floor((Math.max(fromX, toX) + entity.w) / TILE_SIZE));
+	let firstContact = Infinity;
+	let contact = null;
+	for (let row = firstRow; row <= lastRow; row++) {
+		for (let col = left; col <= right; col++) {
+			const half = halfBlock(thisLevel[row][col]);
+			if (!half) continue;
+			const surface = row * TILE_SIZE + half.offset + (direction < 0 ? HALF_TILE_SIZE : 0);
+			const time = (surface - start) / travel;
+			if (time < 0 || time > 1 || time >= firstContact) continue;
+			const x = fromX + (toX - fromX) * time;
+			if (x + entity.w <= col * TILE_SIZE || x - entity.w >= (col + 1) * TILE_SIZE) continue;
+			firstContact = time;
+			contact = surface + height;
+		}
+	}
+	return contact;
+}
+
 function forOverlappingTiles(x, y, halfWidth, height, visit) {
 	const left = Math.max(0, Math.floor((x - halfWidth + 0.01) / TILE_SIZE));
 	const right = Math.min(levelWidth - 1, Math.floor((x + halfWidth - 0.01) / TILE_SIZE));
@@ -167,7 +230,8 @@ function forOverlappingTiles(x, y, halfWidth, height, visit) {
 	const bottom = Math.min(levelHeight - 1, Math.floor((y - 0.01) / TILE_SIZE));
 	for (let row = top; row <= bottom; row++) {
 		for (let col = left; col <= right; col++) {
-			if (visit(thisLevel[row][col])) return true;
+			const tile = thisLevel[row][col];
+			if (tileOverlapsY(tile, row, y - height, y) && visit(tile)) return true;
 		}
 	}
 	return false;
@@ -270,7 +334,9 @@ function crawlStepOpen(x, y, nextX, nextY) {
 		const col = Math.floor((nextX + edge) / TILE_SIZE);
 		if (col !== Math.floor((x + edge) / TILE_SIZE)) {
 			for (let row = Math.floor((y - BUG_HEIGHT + 0.01) / TILE_SIZE); row <= Math.floor((y - 0.01) / TILE_SIZE); row++) {
-				if (blockProperties[thisLevel[row]?.[col] ?? 0][nextX > x ? 2 : 3]) return false;
+				const tile = thisLevel[row]?.[col] ?? 0;
+				if (tileOverlapsY(tile, row, nextY - BUG_HEIGHT, nextY) &&
+					blockProperties[tile][nextX > x ? 2 : 3]) return false;
 			}
 		}
 	}
@@ -329,8 +395,10 @@ function enemySeesCharacter(enemy, target) {
 	const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / CRAWL_CELL);
 	for (let i = 1; i < steps; i++) {
 		const col = Math.floor((enemy.x + dx * i / steps) / TILE_SIZE);
-		const row = Math.floor((centerY + dy * i / steps) / TILE_SIZE);
-		if (solidTile(thisLevel[row]?.[col] ?? 0)) return false;
+		const sampleY = centerY + dy * i / steps;
+		const row = Math.floor(sampleY / TILE_SIZE);
+		const tile = thisLevel[row]?.[col] ?? 0;
+		if (solidTile(tile) && tileOverlapsY(tile, row, sampleY, sampleY)) return false;
 	}
 	return true;
 }
