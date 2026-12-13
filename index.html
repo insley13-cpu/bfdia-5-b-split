@@ -13,9 +13,9 @@
 	<meta name="theme-color" content="#c92b20">
 	<meta name="twitter:card" content="summary_large_image">
 	<link rel="shortcut icon" type="image/x-icon" href="./visuals/blocks/b0001.svg" />
-	<link rel="stylesheet" href="style.css?v=mechanics-fixes-1" type="text/css"/>
-	<script src="split-mechanics.js?v=8"></script>
-	<script src="5b.js?v=roboty-collision-1"></script>
+	<link rel="stylesheet" href="style.css?v=pack-recovery-1" type="text/css"/>
+	<script src="split-mechanics.js?v=pack-recovery-1"></script>
+	<script src="5b.js?v=pack-recovery-1"></script>
 </head>
 <body style="overflow:hidden;">
 <div id="center">
@@ -24,16 +24,10 @@
 </div>
 <dialog id="split-settings" class="game-dialog" aria-labelledby="split-settings-title">
 	<h2 id="split-settings-title">Split Door Destinations</h2>
-	<p>Assign each character a different destination in the level pack. Whoever enters the door first goes to their destination alone. Place each character as playable in their own destination.</p>
+	<p>Choose a door and enter a destination level for each character who can use it.</p>
 	<form>
-		<div class="split-route">
-			<label>First character <select name="character0" required></select></label>
-			<label>First destination <input name="destination0" list="split-level-names" required></label>
-		</div>
-		<div class="split-route">
-			<label>Second character <select name="character1" required></select></label>
-			<label>Second destination <input name="destination1" list="split-level-names" required></label>
-		</div>
+		<label>Split Door <select name="door"></select></label>
+		<div class="split-route"></div>
 		<datalist id="split-level-names"></datalist>
 		<p role="alert"></p>
 		<div class="dialog-actions">
@@ -51,13 +45,6 @@
 			<button value="cancel" formnovalidate>Cancel</button>
 			<button value="restart">Restart</button>
 		</div>
-	</form>
-</dialog>
-<dialog id="enemy-picker" class="game-dialog" aria-labelledby="enemy-picker-title">
-	<h2 id="enemy-picker-title">Enemies</h2>
-	<div class="enemy-choices"></div>
-	<form method="dialog" class="dialog-actions">
-		<button>Cancel</button>
 	</form>
 </dialog>
 </body>

@@ -2,6 +2,7 @@
 const GAME_TICKS_PER_SECOND = 60;
 const TILE_SIZE = 30;
 const DAVID = 10;
+const ENEMY_STATE = 7;
 const FIRST_BUG = 11;
 const LAST_BUG = 14;
 const ROBOTY_PLATFORM_HEIGHT = 75;
@@ -13,6 +14,10 @@ const ROBOTY_HEAT_TICKS = 8 * GAME_TICKS_PER_SECOND;
 
 function isBug(entity) {
 	return entity.id >= FIRST_BUG && entity.id <= LAST_BUG;
+}
+
+function isEnemy(entity) {
+	return isBug(entity) || entity.charState === ENEMY_STATE;
 }
 
 function isIceBug(entity) {
@@ -131,7 +136,7 @@ function thawCharacter(index) {
 }
 
 function canRecoverCharacter(entity) {
-	return entity.charState === 1 && entity.pcharState >= 7 && !entity.poisonedDeath && !entity.poisonUntil && !isBug(entity);
+	return entity.charState === 1 && entity.pcharState >= 8 && !entity.poisonedDeath && !entity.poisonUntil && !isBug(entity);
 }
 
 let davidVoice;
@@ -229,16 +234,36 @@ function updateSplitStatuses() {
 	}
 }
 
-function updateBugContacts() {
-	for (const bug of char) {
-		if (!isBug(bug) || bug.frozen || bug.charState < 7 || bug.deathTimer < 30 || levelTimer < bug.stunnedUntil) continue;
+function steerEnemy(enemy) {
+	if (enemy.deathTimer < 30 || enemy.frozen || ifCarried(char.indexOf(enemy))) return;
+	let nearest;
+	let distance = Infinity;
+	for (const target of char) {
+		if (target.charState !== 10 || isEnemy(target) || target.deathTimer < 30) continue;
+		const gap = Math.hypot(target.x - enemy.x, target.y - enemy.y);
+		if (gap < distance && enemySeesCharacter(enemy, target)) {
+			nearest = target;
+			distance = gap;
+		}
+	}
+	if (nearest && Math.abs(nearest.x - enemy.x) > 1) {
+		enemy.moveHorizontal(Math.sign(nearest.x - enemy.x) * characterMovePower(enemy));
+	} else enemy.stopMoving();
+}
+
+function updateEnemyContacts() {
+	for (const enemy of char) {
+		if (!isEnemy(enemy) || enemy.frozen || enemy.charState < 7 || enemy.deathTimer < 30 ||
+			levelTimer < enemy.stunnedUntil) continue;
 		for (let i = 0; i < charCount; i++) {
 			const target = char[i];
-			if (target.charState !== 10 || isBug(target) || target.deathTimer < 30 ||
-				Math.abs(target.x - bug.x) >= target.w + bug.w ||
-				target.y <= bug.y - bug.h || bug.y <= target.y - target.h) continue;
-			if (isIceBug(bug)) {
+			if (target.charState !== 10 || isEnemy(target) || target.deathTimer < 30 ||
+				Math.abs(target.x - enemy.x) >= target.w + enemy.w ||
+				target.y <= enemy.y - enemy.h || enemy.y <= target.y - target.h) continue;
+			if (isIceBug(enemy)) {
 				if (!somewhereHeated(i)) freezeCharacter(i);
+			} else if (!isBug(enemy)) {
+				startDeath(i);
 			} else if (!target.poisonUntil) target.poisonUntil = levelTimer + GAME_TICKS_PER_SECOND;
 		}
 	}
@@ -318,13 +343,14 @@ function findCrawlStep(bug, target) {
 	return best.first;
 }
 
-function bugSeesCharacter(bug, target) {
-	const dx = target.x - bug.x;
-	const dy = target.y - target.h / 2 - bug.y + BUG_HEIGHT / 2;
+function enemySeesCharacter(enemy, target) {
+	const centerY = enemy.y - enemy.h / 2;
+	const dx = target.x - enemy.x;
+	const dy = target.y - target.h / 2 - centerY;
 	const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / CRAWL_CELL);
 	for (let i = 1; i < steps; i++) {
-		const col = Math.floor((bug.x + dx * i / steps) / TILE_SIZE);
-		const row = Math.floor((bug.y - BUG_HEIGHT / 2 + dy * i / steps) / TILE_SIZE);
+		const col = Math.floor((enemy.x + dx * i / steps) / TILE_SIZE);
+		const row = Math.floor((centerY + dy * i / steps) / TILE_SIZE);
 		if (solidTile(thisLevel[row]?.[col] ?? 0)) return false;
 	}
 	return true;
@@ -342,7 +368,7 @@ function steerBug(bug) {
 		for (const target of char) {
 			if (target.charState !== 10 || isBug(target) || target.deathTimer < 30) continue;
 			const distance = Math.hypot(bug.x - target.x, bug.y - target.y);
-			if (distance < nearest && bugSeesCharacter(bug, target)) {
+			if (distance < nearest && enemySeesCharacter(bug, target)) {
 				bug.bugTarget = target;
 				nearest = distance;
 			}
@@ -457,13 +483,6 @@ function drawDavid(ctx, david) {
 }
 
 function drawSplitCharacterEffects(ctx, entity) {
-	if (entity.frozen) {
-		ctx.fillStyle = '#88dbff77';
-		ctx.strokeStyle = '#c8f4ff';
-		ctx.lineWidth = 1.5;
-		ctx.fillRect(entity.x - entity.w, entity.y - entity.h, entity.w * 2, entity.h);
-		ctx.strokeRect(entity.x - entity.w, entity.y - entity.h, entity.w * 2, entity.h);
-	}
 	if (entity.poisonUntil) {
 		ctx.fillStyle = '#a740bd';
 		ctx.beginPath();
@@ -520,31 +539,73 @@ async function openMechanicsTestLevel() {
 	}
 }
 
-let enemiesDialog;
+function getPackArrival() {
+	const arrival = (playMode === 0 ? packArrivals : replayArrivals)[currentLevel];
+	if (arrival) return arrival;
+	// Older saves remember the route, but only its first level should load with a split roster.
+	const path = playMode === 0 ? activeSplitPath : replaySplitPath;
+	if (path?.start !== currentLevel) return null;
+	return {entrant: path.character, excluded: startLocations[path.source]
+		.filter(spawn => spawn[5] >= 9 && spawn[0] !== path.character).map(spawn => spawn[0])};
+}
 
-function setupEnemiesPicker() {
-	enemiesDialog = document.getElementById('enemy-picker');
-	const choices = enemiesDialog.querySelector('.enemy-choices');
-	for (let id = FIRST_BUG; id <= LAST_BUG; id++) {
-		const button = document.createElement('button');
-		button.type = 'button';
-		const image = new Image();
-		image.src = svgChars[id].toDataURL();
-		image.alt = '';
-		const label = document.createElement('span');
-		label.textContent = names[id];
-		button.append(image, label);
-		button.addEventListener('click', () => {
-			if (menuScreen !== 5 || myLevelChars[1].length >= 50) return;
-			setUndo();
-			const info = [id, -1, -1, charD[id][9]];
-			myLevelChars[1].push(info);
-			char.push(generateCharFromInfo(info));
-			charDropdown = char.length - 1;
-			charDropdownType = 2;
-			enemiesDialog.close();
-			setLCMessage('Click the level grid to place the ' + names[id] + '.');
-		});
-		choices.append(button);
+function getPackCast(spawns, arrival) {
+	const cast = [];
+	for (const spawn of spawns) {
+		const [id, x, , y, , state] = spawn;
+		if (playingLevelpack && (x < 0 || y < 0)) continue;
+		const isPartyMember = id < 35 && !isBug({id}) && (state >= 9 || state === 1);
+		if (isPartyMember && arrival?.excluded?.includes(id)) continue;
+		const dead = isPartyMember && arrival?.dead?.includes(id);
+		cast.push({spawn, state: dead ? 1 : state});
+	}
+	if (!arrival?.dead?.length) return cast;
+
+	const survivor = cast.find(({spawn, state}) => spawn[0] === arrival.entrant && state >= 9);
+	if (survivor) survivor.state = 10;
+	else {
+		const anchor = cast.find(({state}) => state === 10)?.spawn ??
+			cast.find(({spawn}) => spawn[0] === arrival.anchor)?.spawn;
+		const position = anchor?.slice(1, 5) ?? arrival.position;
+		if (position) cast.push({spawn: [arrival.entrant, ...position, 10], state: 10});
+	}
+	for (const id of arrival.dead) {
+		if (!cast.some(({spawn, state}) => spawn[0] === id && state === 1)) {
+			cast.push({spawn: [id, 0, 0, 0, 0, 1], state: 1});
+		}
+	}
+	return cast;
+}
+
+function packSacrifices() {
+	const quota = playingLevelpack && playMode < 2 ? Math.max(0, mdao[currentLevel] - (mdao[currentLevel - 1] ?? 0)) : 0;
+	const inherited = quota ? getPackArrival()?.dead ?? [] : [];
+	return quota ? char.filter(entity => canRecoverCharacter(entity) && entity.pcharState >= 9 &&
+		!inherited.includes(entity.id)).slice(0, quota).map(entity => entity.id) : [];
+}
+
+function normalGateReady() {
+	if (!charsAtEnd) return false;
+	const livingAtGate = char.filter(entity => entity.atEnd && entity.charState === 10 && entity.deathTimer >= 30).length;
+	return livingAtGate > 0 && livingAtGate >= charCount2 - packSacrifices().length;
+}
+
+function recordPackArrival(destination, split) {
+	const arrivals = playMode === 0 ? packArrivals : replayArrivals;
+	if (split) {
+		arrivals[destination] = {entrant: split.character, excluded: char
+			.filter(entity => entity.id !== split.character && (entity.charState >= 9 || entity.pcharState >= 9))
+			.map(entity => entity.id)};
+		return;
+	}
+	const inherited = (getPackArrival()?.dead ?? []).filter(id =>
+		char.some(entity => entity.id === id && canRecoverCharacter(entity)));
+	const dead = [...new Set([...packSacrifices(), ...inherited])];
+	if (dead.length) {
+		const entrant = char[control]?.atEnd ? char[control] : char.find(entity => entity.atEnd);
+		const spawn = startLocations[currentLevel].find(([id, , , , , state]) => id === entrant.id && state >= 9);
+		arrivals[destination] = {entrant: entrant.id, dead, anchor: dead[0], position: spawn?.slice(1, 5)};
+	} else {
+		delete arrivals[destination];
 	}
 }
