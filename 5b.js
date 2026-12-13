@@ -2031,6 +2031,7 @@ const tabNames = ['Level Info', 'Characters / Objects', 'Tiles', 'Background', '
 let charInfoHeight = 40;
 let diaInfoHeight = 20;
 const charStateNames = ['', 'Dead', 'Being Recovered', 'Deadly & Moving', 'Moving', 'Deadly', 'Carryable', 'Enemy', 'Non-Playable Character', 'Rescuable', 'Playable Character'];
+const editorObjectTypes = [3, 4, 5, 6, 8, 9, 10, ENEMY_STATE];
 const charStateNamesShort = ['', 'D', 'BR', 'D&M', 'M', 'D', 'C', 'E', 'NPC', 'R', 'P'];
 const toolNames = ['Draw Tool', 'Eraser Tool', 'Fill Rectangle Tool', 'Fill Tool', 'Eyedropper Tool', 'Selection Tool', 'Row Tool', 'Column Tool', '', 'Copy', 'Undo / Redo', 'Clear'];
 const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name), 'Breakable Ground'];
@@ -3114,41 +3115,99 @@ function showGameDialog(dialog) {
 	dialog.showModal();
 }
 
+function characterPickerPortrait(id) {
+	const portrait = document.createElement('canvas');
+	portrait.className = 'character-portrait';
+	portrait.setAttribute('aria-hidden', 'true');
+	portrait.width = portrait.height = 144;
+	const source = document.createElement('canvas');
+	const size = source.width = source.height = 288;
+	const paint = source.getContext('2d', {willReadFrequently: true});
+	const [halfWidth, height] = charD[id];
+	const fit = 250 / (Math.max(halfWidth * 2, height) + 32);
+	paint.translate(size / 2, (size + height * fit) / 2);
+	paint.scale(fit, fit);
+	drawEditorEntity(paint, {id, x: 0, y: 0, charState: 10, dExpr: charModels[id]?.defaultExpr}, 0);
+
+	const pixels = paint.getImageData(0, 0, size, size).data;
+	let left = size, right = -1, top = size, bottom = -1;
+	for (let y = 0; y < size; y++) {
+		for (let x = 0; x < size; x++) {
+			if (pixels[(y * size + x) * 4 + 3] < 5) continue;
+			left = Math.min(left, x);
+			right = Math.max(right, x);
+			top = Math.min(top, y);
+			bottom = Math.max(bottom, y);
+		}
+	}
+	if (right < left) return portrait;
+	const width = right - left + 1;
+	const heightPx = bottom - top + 1;
+	const zoom = 116 / Math.max(width, heightPx);
+	portrait.getContext('2d').drawImage(source, left, top, width, heightPx,
+		(144 - width * zoom) / 2, (144 - heightPx * zoom) / 2, width * zoom, heightPx * zoom);
+	return portrait;
+}
+
 function openCharacterPicker(index) {
 	const dialog = document.getElementById('character-picker');
 	const search = dialog.querySelector('input');
 	const results = dialog.querySelector('.character-results');
 	const noResults = dialog.querySelector('[data-no-results]');
+	const count = dialog.querySelector('[data-results-count]');
+	const entry = myLevelChars[1][index];
+	const cards = names.flatMap((name, id) => {
+		if (!charD[id]?.[7] || !name) return [];
+		const card = document.createElement('button');
+		const label = document.createElement('span');
+		label.textContent = name;
+		card.type = 'button';
+		card.setAttribute('aria-pressed', String(entry[0] === id));
+		card.append(characterPickerPortrait(id), label);
+		card.onclick = () => {
+			const initialType = char[index].chooseInitialObjectType;
+			if (entry[0] !== id || initialType) {
+				setUndo();
+				entry[0] = id;
+				// Apply role defaults only when creating a fresh entity.
+				if (initialType) entry[3] = charD[id][9];
+				char[index].chooseInitialObjectType = false;
+				resetLCChar(index);
+				resetCharPositions();
+				lcChangesMade = true;
+			}
+			dialog.close();
+			charDropdown = index;
+			charDropdownType = 1;
+		};
+		return [{card, name: name.toLowerCase()}];
+	});
+	results.replaceChildren(...cards.map(({card}) => card));
 	const refresh = () => {
 		const query = search.value.trim().toLowerCase();
-		const matches = names.flatMap((name, id) => {
-			if (!charD[id]?.[7] || !name.toLowerCase().includes(query)) return [];
-			const button = document.createElement('button');
-			button.type = 'button';
-			button.textContent = name;
-			button.setAttribute('aria-pressed', String(myLevelChars[1][index][0] === id));
-			button.onclick = () => {
-				const entry = myLevelChars[1][index];
-				setUndo();
-				if (entry[0] !== id) {
-					entry[0] = id;
-					if (entry[3] !== ENEMY_STATE || id >= 35) entry[3] = charD[id][9];
-					resetLCChar(index);
-					resetCharPositions();
-					lcChangesMade = true;
-				}
-				dialog.close();
-			};
-			return [button];
-		});
-		results.replaceChildren(...matches);
-		noResults.hidden = matches.length > 0;
+		let visible = 0;
+		for (const {card, name} of cards) {
+			card.hidden = !name.includes(query);
+			visible += Number(!card.hidden);
+		}
+		count.textContent = visible === 1 ? '1 result' : visible + ' results';
+		noResults.hidden = visible > 0;
 		results.scrollTop = 0;
 	};
 	search.value = '';
 	search.oninput = refresh;
+	dialog.onkeydown = event => {
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			dialog.close();
+		}
+	};
 	refresh();
 	showGameDialog(dialog);
+	const selected = results.querySelector('[aria-pressed="true"]');
+	if (selected && selected.getBoundingClientRect().bottom > results.getBoundingClientRect().bottom) {
+		results.scrollTop = selected.getBoundingClientRect().top - results.getBoundingClientRect().top;
+	}
 }
 
 function openRestartLevelPicker() {
@@ -6777,9 +6836,8 @@ function drawLCCharInfo(i, y) {
 			// ctx.fillRect(665+240, y + charInfoHeight/2 - 10, 20, 20);
 			if (onRect(_xmouse, _ymouse + charsTabScrollBar, 665, y, charInfoHeight, charInfoHeight)) {
 				onButton = true;
-				hoverText = 'ID';
+				hoverText = 'Choose character or object';
 				if (mouseIsDown && !pmouseIsDown) {
-					setUndo();
 					charDropdown = -i - 3;
 					charDropdownType = 0;
 				}
@@ -6794,7 +6852,7 @@ function drawLCCharInfo(i, y) {
 				)
 			) {
 				onButton = true;
-				hoverText = 'State';
+				hoverText = 'Object type';
 				if (mouseIsDown && !pmouseIsDown) {
 					charDropdown = -i - 3;
 					charDropdownType = 1;
@@ -6957,6 +7015,77 @@ function drawLCDiaInfo(i, y) {
 		}
 	}
 }
+function drawEditorEntity(context, entity, frame = _frameCount) {
+	if (entity.id < 35 && entity.id !== ROBOTY && entity.id !== DAVID && !isBug(entity) && !UPDATE2_ENTITIES.has(entity.id)) {
+		let model = charModels[entity.id];
+		let dire = entity.charState == 9 ? -1 : 1;
+
+		let legf = legFrames[0];
+		let f = [legf.bodypart, legf.bodypart];
+		context.save();
+		context.transform(0.3648529052734375 * dire,0,0,0.3648529052734375,entity.x + model.legx[0] + 0.35,entity.y + model.legy[0] - 0.35);
+		let leg1img = svgBodyParts[f[0]];
+		context.drawImage(leg1img, -leg1img.width / (scaleFactor*2), -leg1img.height / (scaleFactor*2), leg1img.width / scaleFactor, leg1img.height / scaleFactor);
+		context.restore();
+		context.save();
+		context.transform(0.3648529052734375 * dire,0,0,0.3648529052734375,entity.x + model.legx[1] + 0.35,entity.y + model.legy[1] - 0.35);
+		let leg2img = svgBodyParts[f[1]];
+		context.drawImage(leg2img, -leg2img.width / (scaleFactor*2), -leg2img.height / (scaleFactor*2), leg2img.width / scaleFactor, leg2img.height / scaleFactor);
+		context.restore();
+
+		let modelFrame = model.frames[dire == 1 ? 3 : 1];
+		context.save();
+		context.transform(
+			charModels[entity.id].torsomat.a,
+			charModels[entity.id].torsomat.b,
+			charModels[entity.id].torsomat.c,
+			charModels[entity.id].torsomat.d,
+			entity.x + charModels[entity.id].torsomat.tx,
+			entity.y + charModels[entity.id].torsomat.ty
+		);
+		for (let j = 0; j < modelFrame.length; j++) {
+			let img = svgBodyParts[modelFrame[j].bodypart];
+			if (modelFrame[j].type == 'body') img = svgChars[entity.id];
+
+			context.save();
+			context.transform(
+				modelFrame[j].mat.a,
+				modelFrame[j].mat.b,
+				modelFrame[j].mat.c,
+				modelFrame[j].mat.d,
+				modelFrame[j].mat.tx,
+				modelFrame[j].mat.ty
+			);
+			if (modelFrame[j].type == 'anim') {
+				img = svgBodyParts[bodyPartAnimations[modelFrame[j].anim].bodypart];
+				let bpanimframe = modelFrame[j].loop
+					? frame % bodyPartAnimations[modelFrame[j].anim].frames.length
+					: 0;
+				let mat = bodyPartAnimations[modelFrame[j].anim].frames[bpanimframe];
+				context.transform(mat.a, mat.b, mat.c, mat.d, mat.tx, mat.ty);
+			} else if (modelFrame[j].type == 'dia') {
+				img =
+					svgBodyParts[
+						diaMouths[
+							(entity.charState == 9 ? 1 : entity.dExpr) + charModels[entity.id].mouthType * 2
+						].frames[0].bodypart
+					];
+				let mat = diaMouths[model.defaultExpr].frames[0].mat;
+				context.transform(mat.a, mat.b, mat.c, mat.d, mat.tx, mat.ty);
+			}
+			context.drawImage(img, -img.width / (scaleFactor*2), -img.height / (scaleFactor*2), img.width / scaleFactor, img.height / scaleFactor);
+			context.restore();
+		}
+		context.restore();
+	} else {
+		const animated = charD[entity.id][7] > 1;
+		const pose = frame % charD[entity.id][7];
+		const bounds = animated ? svgCharsVB[entity.id][pose] : svgCharsVB[entity.id];
+		const image = animated ? svgChars[entity.id][pose] : svgChars[entity.id];
+		context.drawImage(image, entity.x + bounds[0], entity.y + bounds[1], bounds[2], bounds[3]);
+	}
+}
+
 function drawLCChars() {
 	osctx5.save();
 	let scale2 = scale / 30;
@@ -6964,78 +7093,7 @@ function drawLCChars() {
 	for (let i = char.length - 1; i >= 0; i--) {
 		if (char[i].placed || (charDropdown == i && charDropdownType == 2)) {
 			if (!char[i].placed) osctx5.globalAlpha = 0.5;
-			if (char[i].id < 35 && char[i].id !== ROBOTY && char[i].id !== DAVID && !isBug(char[i]) && !UPDATE2_ENTITIES.has(char[i].id)) {
-				let model = charModels[char[i].id];
-				let dire = char[i].charState == 9 ? -1 : 1;
-
-				let legf = legFrames[0];
-				let f = [legf.bodypart, legf.bodypart];
-				osctx5.save();
-				osctx5.transform(0.3648529052734375 * dire,0,0,0.3648529052734375,char[i].x + model.legx[0] + 0.35,char[i].y + model.legy[0] - 0.35);
-				let leg1img = svgBodyParts[f[0]];
-				osctx5.drawImage(leg1img, -leg1img.width / (scaleFactor*2), -leg1img.height / (scaleFactor*2), leg1img.width / scaleFactor, leg1img.height / scaleFactor);
-				osctx5.restore();
-				osctx5.save();
-				osctx5.transform(0.3648529052734375 * dire,0,0,0.3648529052734375,char[i].x + model.legx[1] + 0.35,char[i].y + model.legy[1] - 0.35);
-				let leg2img = svgBodyParts[f[1]];
-				osctx5.drawImage(leg2img, -leg2img.width / (scaleFactor*2), -leg2img.height / (scaleFactor*2), leg2img.width / scaleFactor, leg2img.height / scaleFactor);
-				osctx5.restore();
-
-				let modelFrame = model.frames[dire == 1 ? 3 : 1];
-				osctx5.save();
-				osctx5.transform(
-					charModels[char[i].id].torsomat.a,
-					charModels[char[i].id].torsomat.b,
-					charModels[char[i].id].torsomat.c,
-					charModels[char[i].id].torsomat.d,
-					char[i].x + charModels[char[i].id].torsomat.tx,
-					char[i].y + charModels[char[i].id].torsomat.ty
-				);
-				for (let j = 0; j < modelFrame.length; j++) {
-					let img = svgBodyParts[modelFrame[j].bodypart];
-					if (modelFrame[j].type == 'body') img = svgChars[char[i].id];
-
-					osctx5.save();
-					osctx5.transform(
-						modelFrame[j].mat.a,
-						modelFrame[j].mat.b,
-						modelFrame[j].mat.c,
-						modelFrame[j].mat.d,
-						modelFrame[j].mat.tx,
-						modelFrame[j].mat.ty
-					);
-					if (modelFrame[j].type == 'anim') {
-						img = svgBodyParts[bodyPartAnimations[modelFrame[j].anim].bodypart];
-						let bpanimframe = modelFrame[j].loop
-							? _frameCount % bodyPartAnimations[modelFrame[j].anim].frames.length
-							: 0;
-						let mat = bodyPartAnimations[modelFrame[j].anim].frames[bpanimframe];
-						osctx5.transform(mat.a, mat.b, mat.c, mat.d, mat.tx, mat.ty);
-					} else if (modelFrame[j].type == 'dia') {
-						img =
-							svgBodyParts[
-								diaMouths[
-									(char[i].charState == 9 ? 1 : char[i].dExpr) + charModels[char[i].id].mouthType * 2
-								].frames[0].bodypart
-							];
-						let mat = diaMouths[model.defaultExpr].frames[0].mat;
-						osctx5.transform(mat.a, mat.b, mat.c, mat.d, mat.tx, mat.ty);
-					}
-					osctx5.drawImage(img, -img.width / (scaleFactor*2), -img.height / (scaleFactor*2), img.width / scaleFactor, img.height / scaleFactor);
-					osctx5.restore();
-				}
-				osctx5.restore();
-			} else {
-				if (charD[char[i].id][7] == 1) {
-					var vb = svgCharsVB[char[i].id];
-					var img = svgChars[char[i].id];
-				} else {
-					let f = _frameCount % charD[char[i].id][7];
-					var vb = svgCharsVB[char[i].id][f];
-					var img = svgChars[char[i].id][f];
-				}
-				osctx5.drawImage(img, char[i].x + vb[0], char[i].y + vb[1], vb[2], vb[3]);
-			}
+			drawEditorEntity(osctx5, char[i]);
 			osctx5.globalAlpha = 1;
 		}
 		if (char[i].placed && (char[i].charState == 3 || char[i].charState == 4)) {
@@ -9596,6 +9654,7 @@ function draw() {
 									)
 								);
 								char[char.length - 1].placed = false;
+								char[char.length - 1].chooseInitialObjectType = true;
 							}
 						}
 						addButtonPressed = true;
@@ -9676,53 +9735,37 @@ function draw() {
 							openCharacterPicker(charDropdown);
 							charDropdown = -2;
 						} else if (charDropdownType == 1) {
-							ctx.fillStyle = '#ffffff';
-							let textSize = 12.5;
-							ctx.fillRect(
-								665 + 240 - charInfoHeight * 3.5,
-								charDropdownY + charInfoHeight,
-								charInfoHeight * 3.5,
-								textSize * charStateNames.slice(3).filter(Boolean).length
-							);
-							ctx.textBaseline = 'top';
-							ctx.textAlign = 'right';
-							ctx.font = textSize + 'px Helvetica';
-							ctx.fillStyle = '#000000';
-							let j = 0;
-							for (let i = 3; i < charStateNames.length; i++) {
-								if (charStateNames[i] && (i !== ENEMY_STATE || myLevelChars[1][charDropdown][0] < 35)) {
-									if (
-										mouseOnTabWindow &&
-										!lcPopUp &&
-										onRect(
-											_xmouse,
-											_ymouse + charsTabScrollBar,
-											665 + 240 - charInfoHeight * 3.5,
-											charDropdownY + charInfoHeight + j * textSize,
-											charInfoHeight * 3.5,
-											textSize
-										)
-									) {
-										ctx.fillStyle = '#dddddd';
-										ctx.fillRect(
-											665 + 240 - charInfoHeight * 3.5,
-											charDropdownY + charInfoHeight + j * textSize,
-											charInfoHeight * 3.5,
-											textSize
-										);
-										ctx.fillStyle = '#000000';
-										if (mouseIsDown && !addButtonPressed) {
-											setUndo();
-											myLevelChars[1][charDropdown][3] = i;
-										}
-									}
-									ctx.fillText(
-										charStateNames[i],
-										665 + 240 - 1,
-										charDropdownY + charInfoHeight + j * textSize
-									);
-									j++;
+							const rowHeight = 17;
+							const popupWidth = 155;
+							const popupHeight = rowHeight * editorObjectTypes.length;
+							const popupX = 905 - popupWidth;
+							const rowTop = charDropdownY + charInfoHeight;
+							const popupY = Math.max(tabWindowY + charsTabScrollBar,
+								Math.min(rowTop, tabWindowY + tabWindowH + charsTabScrollBar - popupHeight - 25));
+							const entry = myLevelChars[1][charDropdown];
+							ctx.fillStyle = '#4c4c4c';
+							ctx.fillRect(popupX, popupY, popupWidth, popupHeight);
+							ctx.textBaseline = 'middle';
+							ctx.textAlign = 'left';
+							ctx.font = '12.5px Helvetica';
+							for (const [row, type] of editorObjectTypes.entries()) {
+								const y = popupY + row * rowHeight;
+								const hover = mouseOnTabWindow && !lcPopUp &&
+									onRect(_xmouse, _ymouse + charsTabScrollBar, popupX, y, popupWidth, rowHeight);
+								if (hover || entry[3] === type) {
+									ctx.fillStyle = hover ? '#696969' : '#606060';
+									ctx.fillRect(popupX, y, popupWidth, rowHeight);
 								}
+								if (hover && mouseIsDown && !pmouseIsDown && !addButtonPressed) {
+									if (entry[3] !== type) {
+										setUndo();
+										entry[3] = type;
+										lcChangesMade = true;
+									}
+									char[charDropdown].chooseInitialObjectType = false;
+								}
+								ctx.fillStyle = '#ffffff';
+								ctx.fillText(charStateNames[type], popupX + 7, y + rowHeight / 2);
 							}
 						} else if (charDropdownType == 2) {
 							let xmouseConstrained = Math.min(

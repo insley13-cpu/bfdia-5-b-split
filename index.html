@@ -13,11 +13,11 @@
 	<meta name="theme-color" content="#c92b20">
 	<meta name="twitter:card" content="summary_large_image">
 	<link rel="shortcut icon" type="image/x-icon" href="./visuals/blocks/b0001.svg" />
-	<link rel="stylesheet" href="style.css?v=update2-1" type="text/css"/>
+	<link rel="stylesheet" href="style.css?v=character-grid-1" type="text/css"/>
 	<script src="split-mechanics.js?v=update2-1"></script>
 	<script src="update2.js?v=update2-1"></script>
 	<script src="update2-routes.js?v=update2-1"></script>
-	<script src="5b.js?v=update2-1"></script>
+	<script src="5b.js?v=character-grid-1"></script>
 </head>
 <body style="overflow:hidden;">
 <div id="center">
@@ -61,6 +61,7 @@
 <dialog id="character-picker" class="game-dialog" aria-labelledby="character-picker-title">
 	<h2 id="character-picker-title">Choose Character or Object</h2>
 	<label>Search by name <input type="search" autocomplete="off" autofocus></label>
+	<span class="visually-hidden" data-results-count role="status"></span>
 	<div class="character-results" aria-label="Search results"></div>
 	<p data-no-results hidden>No matching characters or objects.</p>
 	<form method="dialog" class="dialog-actions"><button>Cancel</button></form>
