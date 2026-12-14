@@ -4,6 +4,10 @@ An HTML5 port of Cary Huang's flash game [BFDIA 5b](http://bfdi.tv/5b/) using on
 
 A lot of the code in here I didn't write. Since actionscript is so similar to javascript; a lot of the code was just copy-pasted from the decompiled swf with some minor reformatting.
 
+## Character artwork
+
+The Update 2 SVG costumes come from [Qvae’s BFB Vector Assets](https://scratch.mit.edu/projects/207938760/). BFB characters were created by Jacknjellify.
+
 ## Future achievement badges
 
 - The First Split

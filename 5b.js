@@ -2419,7 +2419,7 @@ async function loadingScreen() {
 		let id = i.toString().padStart(4, '0');
 		if (charD[i][7] < 1) continue;
 		if (UPDATE2_ENTITIES.has(i)) {
-			const sprite = makeUpdate2Sprite(i);
+			const sprite = await makeUpdate2Sprite(i);
 			svgChars[i] = sprite;
 			svgCharsVB[i] = [-charD[i][0], -charD[i][1], charD[i][0] * 2, charD[i][1]];
 		} else if (i === ROBOTY) {
@@ -4323,7 +4323,7 @@ function drawCharacters(context) {
 
 			if (char[i].deathTimer < 30 && char[i].deathTimer % 6 <= 2 && char[i].charState > 2) context.globalAlpha = 0.3;
 			if (UPDATE2_ENTITIES.has(currCharID)) {
-				drawUpdate2Entity(context, char[i]);
+				drawUpdate2Entity(context, char[i], i);
 			} else if (currCharID === DAVID || isBug(char[i])) {
 				const entity = char[i];
 				context.translate(entity.x, entity.y);

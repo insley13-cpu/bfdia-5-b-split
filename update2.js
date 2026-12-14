@@ -52,49 +52,179 @@ function initializeUpdate2Entities() {
 	}
 }
 
-function makeUpdate2Sprite(id) {
+// Face anchors are measured within each uploaded costume, independently of its hitbox.
+const UPDATE2_FACE_ANCHORS = new Map([
+	[DORA, [.43, .35]],
+	[BOTTLE, [.52, .56]],
+	[BOMBY, [.37, .66, '#fff']],
+	[18, [.56, .72]],
+	[BELL, [.50, .62]],
+	[20, [.47, .50]],
+	[21, [.50, .70]],
+	[TEARDROP, [.58, .68]],
+	[STAPY, [.44, .38]],
+	[FOLDY, [.53, .55]],
+]);
+const update2Costumes = new Map();
+
+async function makeUpdate2Sprite(id) {
 	const spec = UPDATE2_ENTITIES.get(id);
+	const [halfWidth, height] = charD[id];
 	const canvas = document.createElement('canvas');
-	canvas.width = spec.width * TILE_SIZE * scaleFactor;
-	canvas.height = spec.height * TILE_SIZE * scaleFactor;
-	const ctx = canvas.getContext('2d');
-	ctx.scale(canvas.width / 100, canvas.height / 100);
-	ctx.lineWidth = 5;
-	ctx.strokeStyle = '#28313a';
-	ctx.fillStyle = spec.color;
-	ctx.beginPath();
-	if (id === BOMBY || id === BLACK_HOLE || id === 20) ctx.ellipse(50, 52, 45, 43, 0, 0, Math.PI * 2);
-	else if (id === TEARDROP || id === FOLDY || id === 21) {
-		ctx.moveTo(50, 5);
-		ctx.lineTo(96, 73);
-		ctx.lineTo(67, 96);
-		ctx.lineTo(20, 91);
-		ctx.lineTo(6, 65);
-		ctx.closePath();
-	} else ctx.roundRect(4, 4, 92, 92, id === STAPY ? 18 : 10);
-	if (id === GLASS_CRATE || id === BOTTLE) ctx.globalAlpha = 0.48;
-	ctx.fill();
-	ctx.globalAlpha = 1;
-	ctx.stroke();
+	canvas.width = Math.ceil(halfWidth * 2 * scaleFactor);
+	canvas.height = Math.ceil(height * scaleFactor);
+	const context = canvas.getContext('2d');
+	context.setTransform(canvas.width / (halfWidth * 2), 0, 0, canvas.height / height, canvas.width / 2, canvas.height);
+	if (!spec.object) {
+		try {
+			const filename = spec.name.toLowerCase().replaceAll(' ', '-');
+			const image = await loadCharacterReference('update2/' + filename + '.svg');
+			update2Costumes.set(id, image);
+			drawUpdate2Costume(context, {id, w: halfWidth, h: height}, 0, false);
+			return canvas;
+		} catch (error) {
+			update2Costumes.delete(id);
+			console.warn('Could not load the costume for ' + spec.name, error);
+		}
+	}
+	context.lineWidth = 2;
+	context.strokeStyle = '#28313a';
+	context.fillStyle = spec.color;
+	context.beginPath();
+	context.roundRect(-halfWidth + 2, -height + 2, (halfWidth - 2) * 2, height - 4, 4);
+	if (id === GLASS_CRATE || id === BOTTLE) context.globalAlpha = .48;
+	context.fill();
+	context.globalAlpha = 1;
+	context.stroke();
 	if (spec.object) {
-		ctx.strokeStyle = '#e7fcff';
-		ctx.beginPath();
-		ctx.moveTo(19, 45);
-		ctx.lineTo(44, 18);
-		ctx.moveTo(56, 35);
-		ctx.lineTo(77, 14);
-		ctx.stroke();
-	} else {
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'middle';
-		ctx.font = 'bold 42px sans-serif';
-		ctx.fillStyle = id === BOMBY || id === BLACK_HOLE ? '#fff' : '#202b32';
-		ctx.fillText(spec.name === 'Black Hole' ? 'BH' : spec.name[0], 50, 55);
+		context.strokeStyle = '#e7fcff';
+		context.beginPath();
+		context.moveTo(-halfWidth * .62, -height * .55);
+		context.lineTo(-halfWidth * .12, -height * .82);
+		context.moveTo(halfWidth * .12, -height * .65);
+		context.lineTo(halfWidth * .54, -height * .82);
+		context.stroke();
 	}
 	return canvas;
 }
 
-function drawUpdate2Entity(context, entity) {
+function drawUpdate2Face(context, entity, anchor, width, height, top, tick, active, speaking, carried) {
+	const [faceX, faceY, ink = '#20212a'] = anchor;
+	const blink = active && (tick + entity.id * 17) % 124 >= 119;
+	const open = active && speaking && entity.id !== TEARDROP && tick % 8 < 4;
+	const concerned = carried || entity.expr === 1 || entity.fuseUntil || (entity.deathTimer ?? 200) < 30;
+	context.save();
+	context.translate((faceX - .5) * width, top + height * faceY);
+	if (entity.id === DORA) {
+		// Dora already has a face and limbs in the costume. Repaint only the part being animated.
+		if (blink) {
+			context.fillStyle = '#fff';
+			context.fillRect(-width * .151, -height * .106, width * .31, height * .17);
+			context.fillStyle = '#999';
+			context.fillRect(-width * .123, -height * .014, width * .08, height * .018);
+			context.fillRect(width * .056, -height * .014, width * .08, height * .018);
+		}
+		if (open) {
+			context.fillStyle = '#fff';
+			context.fillRect(-width * .104, height * .068, width * .28, height * .081);
+			context.fillStyle = '#999';
+			context.beginPath();
+			context.ellipse(width * .035, height * .11, width * .08, height * .031, 0, 0, Math.PI * 2);
+			context.fill();
+		}
+		context.restore();
+		return;
+	}
+	const size = Math.min(width, height) * (entity.id === STAPY ? .20 : .28);
+	context.fillStyle = context.strokeStyle = ink;
+	for (const side of [-1, 1]) {
+		context.beginPath();
+		context.ellipse(side * size * .32, -size * .13, size * .095, size * (blink ? .037 : .174), 0, 0, Math.PI * 2);
+		context.fill();
+	}
+	context.beginPath();
+	if (open) {
+		context.ellipse(0, size * .30, size * .25, size * .16, 0, 0, Math.PI * 2);
+		context.fill();
+	} else {
+		context.lineCap = 'round';
+		context.lineWidth = size * .10;
+		context.moveTo(-size * .22, size * .28);
+		context.quadraticCurveTo(0, size * (concerned ? .08 : .55), size * .22, size * .28);
+		context.stroke();
+	}
+	context.restore();
+}
+
+function drawUpdate2Costume(context, entity, tick, active, speaking = false, carried = false) {
+	const {id, w, h} = entity;
+	const image = update2Costumes.get(id);
+	const builtInLimbs = id === DORA;
+	const hasLegs = !builtInLimbs && id !== BELL && id !== BLACK_HOLE && id !== STAPY;
+	const hasArms = !builtInLimbs && id !== BLACK_HOLE && UPDATE2_ENTITIES.get(id).arms !== false;
+	const walking = active && !carried && entity.onob && Math.abs(entity.vx) > .22;
+	const stride = walking ? Math.sin(tick * .46) : 0;
+	const movingInAir = active && !carried && !entity.onob && Math.abs(entity.vx) + Math.abs(entity.vy) > .22;
+	const direction = (id === BELL || id === BLACK_HOLE) && Math.abs(entity.vx) > .22
+		? Math.sign(entity.vx) : (entity.dire > 0 && entity.dire <= 2 ? -1 : 1);
+	const legLength = hasLegs ? h * .18 : 0;
+	const scale = Math.min(w * (hasArms ? 1.64 : 1.96) / image.naturalWidth, (h - legLength) / image.naturalHeight);
+	const width = image.naturalWidth * scale;
+	const height = image.naturalHeight * scale;
+	const bottom = -legLength - Math.abs(stride) * h * .038;
+	const top = bottom - height;
+	const armY = top + height * (id === STAPY ? .73 : .63);
+	const cargo = active && entity.carry ? char[entity.carryObject] : null;
+
+	context.save();
+	context.scale(direction, 1);
+	if (builtInLimbs || id === STAPY || id === BLACK_HOLE) {
+		context.rotate(stride * (builtInLimbs ? .071 : .042) + (movingInAir && entity.vx ? .055 : 0) + (builtInLimbs && cargo ? .09 : 0));
+	}
+	context.strokeStyle = '#20212a';
+	context.lineWidth = Math.max(1.5, Math.min(w * .16, h * .042));
+	context.lineCap = context.lineJoin = 'round';
+
+	for (const side of [-1, 1]) {
+		if (hasLegs) {
+			const hipX = side * width * .19;
+			const step = stride * side;
+			const footY = -Math.max(0, step) * legLength * .65;
+			const footX = hipX + step * legLength * .70;
+			context.beginPath();
+			context.moveTo(hipX, bottom - height * .05);
+			context.lineTo(footX, footY - context.lineWidth / 2);
+			context.lineTo(footX + legLength * .27, footY - context.lineWidth / 2);
+			context.stroke();
+		}
+		if (hasArms) {
+			const shoulder = side * width * .37;
+			const reachX = direction * ((cargo?.x ?? entity.x) - entity.x);
+			const reachY = (cargo?.y ?? entity.y) - entity.y - (cargo?.h ?? 0) * .40;
+			const handX = cargo ? Math.max(-w * 1.12, Math.min(w * 1.12, reachX)) + side * w * .10
+				: side * (width * .5 + w * .11) - stride * w * .13 * side;
+			const handY = cargo ? Math.max(-h * .94, Math.min(-h * .23, reachY))
+				: armY + h * (.13 + stride * .08 * side);
+			context.beginPath();
+			context.moveTo(shoulder, armY);
+			context.quadraticCurveTo(shoulder * 1.28, handY + h * .06, handX, handY);
+			context.stroke();
+		}
+	}
+
+	context.drawImage(image, -width / 2, top, width, height);
+	if (entity.filled && id === BOTTLE) {
+		context.fillStyle = '#298bc488';
+		context.beginPath();
+		context.roundRect(-width * .42, top + height * .58, width * .84, height * .37, width * .08);
+		context.fill();
+	}
+	const face = UPDATE2_FACE_ANCHORS.get(id);
+	if (face) drawUpdate2Face(context, entity, face, width, height, top, tick, active, speaking, carried);
+	context.restore();
+}
+
+function drawUpdate2Entity(context, entity, index) {
 	if (entity.id === BELL && entity.rope?.length) {
 		context.beginPath();
 		context.moveTo(...entity.rope[0]);
@@ -103,10 +233,14 @@ function drawUpdate2Entity(context, entity) {
 		context.lineWidth = TILE_SIZE * 0.1;
 		context.stroke();
 	}
-	context.drawImage(svgChars[entity.id], entity.x - entity.w, entity.y - entity.h, entity.w * 2, entity.h);
-	if (entity.filled) {
-		context.fillStyle = '#298bc4a0';
-		context.fillRect(entity.x - entity.w * .85, entity.y - entity.h * .46, entity.w * 1.7, entity.h * .38);
+	if (update2Costumes.has(entity.id)) {
+		context.save();
+		context.translate(entity.x, entity.y);
+		const speaking = cutScene === 1 && cLevelDialogueChar[cutSceneLine] === index;
+		drawUpdate2Costume(context, entity, speaking ? _frameCount : levelTimer, !entity.frozen, speaking, ifCarried(index));
+		context.restore();
+	} else {
+		context.drawImage(svgChars[entity.id], entity.x - entity.w, entity.y - entity.h, entity.w * 2, entity.h);
 	}
 	if (entity.splashUntil > levelTimer || entity.blastUntil > levelTimer) {
 		const blast = entity.blastUntil > levelTimer;
