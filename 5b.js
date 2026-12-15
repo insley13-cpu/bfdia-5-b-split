@@ -459,11 +459,12 @@ function loadLevelpack(levelData) {
 		i += levelHeight;
 
 		// Read Entity Data
+		const entityFormat = lines[i + charCount + 1 + Number(lines[i + charCount])] ?? '';
 		startLocations[lvl] = new Array(charCount);
 		for (let j = 0; j < charCount; j++) {
 			let entityInfo = lines[i + j].split(/[\s,\.]+/);
 			startLocations[lvl][j] = new Array(6);
-			startLocations[lvl][j][0] = parseInt(entityInfo[0], 10);
+			startLocations[lvl][j][0] = resolveUpdate2EntityId(Number(entityInfo[0]), Number(entityInfo[5]), entityFormat);
 			startLocations[lvl][j][1] = parseInt(entityInfo[1], 10);
 			startLocations[lvl][j][2] = parseInt(entityInfo[2], 10);
 			startLocations[lvl][j][3] = parseInt(entityInfo[3], 10);
@@ -709,6 +710,7 @@ for (const [index, {base}] of HALF_BLOCKS.entries()) {
 	blockProperties[FIRST_HALF_BLOCK + index] = blockProperties[base].slice();
 }
 blockProperties[BREAKABLE_GROUND] = blockProperties[1].slice();
+blockProperties[BLACK_HOLE_GROUND] = blockProperties[1].slice();
 const switches = [[31,33,32,34,79,78,81,82],[51,53,52,54,133,134],[65,61,60,62,63,64],[],[],[14,16,83,85]];
 
 // [0] - hitbox width
@@ -2034,7 +2036,7 @@ const charStateNames = ['', 'Dead', 'Being Recovered', 'Deadly & Moving', 'Movin
 const editorObjectTypes = [3, 4, 5, 6, 8, 9, 10, ENEMY_STATE];
 const charStateNamesShort = ['', 'D', 'BR', 'D&M', 'M', 'D', 'C', 'E', 'NPC', 'R', 'P'];
 const toolNames = ['Draw Tool', 'Eraser Tool', 'Fill Rectangle Tool', 'Fill Tool', 'Eyedropper Tool', 'Selection Tool', 'Row Tool', 'Column Tool', '', 'Copy', 'Undo / Redo', 'Clear'];
-const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name), 'Breakable Ground'];
+const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name), 'Breakable Ground', UPDATE2_TUNING.blackHoleBlockName];
 initializeUpdate2Entities();
 let charDropdown = -1;
 let charDropdownMS = -1;
@@ -2360,6 +2362,13 @@ async function loadingScreen() {
 	}
 	for (let i = 0; i < blockProperties.length; i++) {
 		if (i === SPLIT_DOOR) continue; // Split Door is drawn directly.
+		if (i === BLACK_HOLE_GROUND) {
+			const redGround = resourceData['blocks/b0001.svg'];
+			const svg = atob(redGround.split(',')[1]).replace('#D81C12', '#000000').replace('#92130C', '#555555');
+			svgTiles[i] = await createImage(redGround.split(',')[0] + ',' + btoa(svg));
+			svgTilesVB[i] = svgTilesVB[1];
+			continue;
+		}
 		if (i === BREAKABLE_GROUND) {
 			const sprite = document.createElement('canvas');
 			sprite.width = sprite.height = TILE_SIZE * scaleFactor;
@@ -2417,8 +2426,20 @@ async function loadingScreen() {
 	}
 	for (let i = 0; i < charD.length; i++) {
 		let id = i.toString().padStart(4, '0');
-		if (charD[i][7] < 1) continue;
-		if (UPDATE2_ENTITIES.has(i)) {
+		if (!charD[i]?.[7]) continue;
+		if (i === ICE_BLOCK) {
+			const source = svgChars[METAL_BOX];
+			const sprite = document.createElement('canvas');
+			sprite.width = source.width;
+			sprite.height = source.height;
+			const paint = sprite.getContext('2d');
+			paint.drawImage(source, 0, 0);
+			paint.globalCompositeOperation = 'source-atop';
+			paint.fillStyle = '#9fe8ff9e';
+			paint.fillRect(0, 0, sprite.width, sprite.height);
+			svgChars[i] = sprite;
+			svgCharsVB[i] = svgCharsVB[METAL_BOX].slice();
+		} else if (UPDATE2_ENTITIES.has(i)) {
 			const sprite = await makeUpdate2Sprite(i);
 			svgChars[i] = sprite;
 			svgCharsVB[i] = [-charD[i][0], -charD[i][1], charD[i][0] * 2, charD[i][1]];
@@ -3177,8 +3198,7 @@ function openCharacterPicker(index) {
 				lcChangesMade = true;
 			}
 			dialog.close();
-			charDropdown = index;
-			charDropdownType = 1;
+			charDropdown = -1;
 		};
 		return [{card, name: name.toLowerCase()}];
 	});
@@ -5617,9 +5637,9 @@ function displayLine(level, line) {
 	csText = cLevelDialogueText[line];
 }
 
-function startDeath(i) {
+function startDeath(i, forced = false) {
 	if (char[i].id === BLACK_HOLE) return;
-	if (char[i].deathTimer >= 30 && (char[i].charState >= 7 || char[i].temp >= 50)) {
+	if (char[i].deathTimer >= 30 && (forced || char[i].charState >= 7 || char[i].temp >= 50)) {
 		if (ifCarried(i)) {
 			char[char[i].carriedBy].vy = 0;
 			char[char[i].carriedBy].vx = 0;
@@ -5994,7 +6014,7 @@ function xOff2(i) {
 }
 
 function yOff(i) {
-	if (char[char[i].carriedBy].id === DORA) return char[char[i].carriedBy].h;
+	if (char[char[i].carriedBy].id === DORA) return doraCarryHeight(char[char[i].carriedBy]);
 	if (char[i].charState == 6) {
 		return char[char[i].carriedBy].h2;
 	}
@@ -6837,7 +6857,7 @@ function drawLCCharInfo(i, y) {
 			if (onRect(_xmouse, _ymouse + charsTabScrollBar, 665, y, charInfoHeight, charInfoHeight)) {
 				onButton = true;
 				hoverText = 'Choose character or object';
-				if (mouseIsDown && !pmouseIsDown) {
+				if (mouseIsDown && !pmouseIsDown && !(charDropdown >= 0 && charDropdownType === 1)) {
 					charDropdown = -i - 3;
 					charDropdownType = 0;
 				}
@@ -6853,21 +6873,21 @@ function drawLCCharInfo(i, y) {
 			) {
 				onButton = true;
 				hoverText = 'Object type';
-				if (mouseIsDown && !pmouseIsDown) {
+				if (mouseIsDown && !pmouseIsDown && !(charDropdown >= 0 && charDropdownType === 1)) {
 					charDropdown = -i - 3;
 					charDropdownType = 1;
 				}
 			} else if (_xmouse < 665 + 240) {
 				onButton = true;
 				hoverText = 'Start Location';
-				if (mouseIsDown && !pmouseIsDown) {
+				if (mouseIsDown && !pmouseIsDown && !(charDropdown >= 0 && charDropdownType === 1)) {
 					setUndo();
 					charDropdown = -i - 3;
 					charDropdownType = 2;
 				}
 			} else if (onRect(_xmouse, _ymouse + charsTabScrollBar, 665 + 240, y + charInfoHeight / 2 - 10, 20, 20)) {
 				onButton = true;
-				if (mouseIsDown && !pmouseIsDown) {
+				if (mouseIsDown && !pmouseIsDown && !(charDropdown >= 0 && charDropdownType === 1)) {
 					setUndo();
 					char.splice(i, 1);
 					myLevelChars[1].splice(i, 1);
@@ -7319,7 +7339,7 @@ function generateLevelString() {
 			myLevelDialogue[1][i].text +
 			'\r\n';
 	}
-	lcLevelString += myLevelNecessaryDeaths.toString().padStart(6, '0');
+	lcLevelString += myLevelNecessaryDeaths.toString().padStart(6, '0') + UPDATE2_ENTITY_FORMAT;
 	const configuredDoors = editorSplitRoutes[1]?.filter(({x, y, routes}) =>
 		myLevel[1][y]?.[x] === SPLIT_DOOR && routes.length);
 	if (configuredDoors?.length) lcLevelString += SPLIT_ROUTES_PREFIX + JSON.stringify(configuredDoors);
@@ -7423,6 +7443,7 @@ function readLevelString(str) {
 
 	// read entity data
 	levelTimer = 0;
+	const entityFormat = lines[i + charCount + 1 + Number(lines[i + charCount])] ?? '';
 	for (let e = 0; e < myLevelChars[1].length; e++) {
 		if (i + e >= lines.length) {
 			myLevelChars[1].length = e;
@@ -7445,13 +7466,14 @@ function readLevelString(str) {
 				// myLevelChars[1][e] = [0,0.0,0.0,10];
 				return;
 			}
-			myLevelChars[1][e][0] = Math.max(Math.min(parseInt(entityInfo[0], 10), charD.length - 1), 0);
+			myLevelChars[1][e][0] = resolveUpdate2EntityId(
+				Math.max(Math.min(parseInt(entityInfo[0], 10), charD.length - 1), 0), Number(entityInfo[3]), entityFormat);
 			myLevelChars[1][e][1] = parseFloat(entityInfo[1], 10);
 			myLevelChars[1][e][2] = parseFloat(entityInfo[2], 10);
 			myLevelChars[1][e][3] = Math.max(Math.min(parseInt(entityInfo[3], 10), 10), 3);
 		}
 		let id = myLevelChars[1][e][0];
-		if (charD[id][7] < 1) id = id < 35 ? 8 : 37;
+		if (!charD[id]?.[7]) id = id < 35 ? 8 : 37;
 		char[e] = new Character(
 			id,
 			+myLevelChars[1][e][1].toFixed(2) * 30,
@@ -7613,6 +7635,7 @@ function readExploreLevelString(str) {
 
 	// read entity data
 	levelTimer = 0;
+	const entityFormat = lines[i + charCount + 1 + Number(lines[i + charCount])] ?? '';
 	for (let e = 0; e < myLevelChars[1].length; e++) {
 		if (i + e >= lines.length) {
 			myLevelChars[1].length = e;
@@ -7635,13 +7658,14 @@ function readExploreLevelString(str) {
 				// myLevelChars[1][e] = [0,0.0,0.0,10];
 				return;
 			}
-			myLevelChars[1][e][0] = Math.max(Math.min(parseInt(entityInfo[0], 10), charD.length - 1), 0);
+			myLevelChars[1][e][0] = resolveUpdate2EntityId(
+				Math.max(Math.min(parseInt(entityInfo[0], 10), charD.length - 1), 0), Number(entityInfo[3]), entityFormat);
 			myLevelChars[1][e][1] = parseFloat(entityInfo[1], 10);
 			myLevelChars[1][e][2] = parseFloat(entityInfo[2], 10);
 			myLevelChars[1][e][3] = Math.max(Math.min(parseInt(entityInfo[3], 10), 10), 3);
 		}
 		let id = myLevelChars[1][e][0];
-		if (charD[id][7] < 1) id = id < 35 ? 8 : 37;
+		if (!charD[id]?.[7]) id = id < 35 ? 8 : 37;
 		char[e] = new Character(
 			id,
 			+myLevelChars[1][e][1].toFixed(2) * 30,
@@ -9412,6 +9436,7 @@ function draw() {
 			landOnRobotyPlatforms();
 			moveSpecialPlatformRiders();
 			mergeTeardrops();
+			updateBlackHoleAttraction();
 			updateEnemyContacts();
 			updateSplitDoor();
 			if (!pendingSplitRoute && !wipeTimer && normalGateReady()) {
@@ -9743,6 +9768,7 @@ function draw() {
 							const popupY = Math.max(tabWindowY + charsTabScrollBar,
 								Math.min(rowTop, tabWindowY + tabWindowH + charsTabScrollBar - popupHeight - 25));
 							const entry = myLevelChars[1][charDropdown];
+							let typeChanged = false;
 							ctx.fillStyle = '#4c4c4c';
 							ctx.fillRect(popupX, popupY, popupWidth, popupHeight);
 							ctx.textBaseline = 'middle';
@@ -9760,12 +9786,20 @@ function draw() {
 									if (entry[3] !== type) {
 										setUndo();
 										entry[3] = type;
+										typeChanged = true;
 										lcChangesMade = true;
 									}
 									char[charDropdown].chooseInitialObjectType = false;
 								}
 								ctx.fillStyle = '#ffffff';
 								ctx.fillText(charStateNames[type], popupX + 7, y + rowHeight / 2);
+							}
+							if (mouseIsDown && !pmouseIsDown) {
+								if (typeChanged) {
+									resetLCChar(charDropdown);
+									resetCharPositions();
+								}
+								charDropdown = -2;
 							}
 						} else if (charDropdownType == 2) {
 							let xmouseConstrained = Math.min(
@@ -9830,24 +9864,11 @@ function draw() {
 							}
 						}
 
-						if (charDropdown >= 0 && mouseIsDown && !pmouseIsDown && !addButtonPressed) {
-							let pCharState = char[charDropdown].charState;
+						if (charDropdown >= 0 && charDropdownType === 2 && mouseIsDown && !pmouseIsDown && !addButtonPressed) {
 							resetLCChar(charDropdown);
-							if (charDropdownType == 2) {
-								char[charDropdown].placed = true;
-								levelTimer = 0;
-								resetCharPositions();
-							} else if (charDropdownType == 1) {
-								if (char[charDropdown].charState == 3 || char[charDropdown].charState == 4) {
-									if (pCharState != 3 && pCharState != 4) {
-										char[charDropdown].speed = myLevelChars[1][charDropdown][4];
-										char[charDropdown].motionString = generateMS(myLevelChars[1][charDropdown]);
-									}
-								} else {
-									char[charDropdown].speed = 0;
-									char[charDropdown].motionString = [];
-								}
-							}
+							char[charDropdown].placed = true;
+							levelTimer = 0;
+							resetCharPositions();
 							charDropdown = -2;
 						}
 					}

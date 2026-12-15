@@ -36,7 +36,7 @@ function isIceBug(entity) {
 }
 
 function isSpecialPlatform(entity) {
-	return entity.id === ICE_BLOCK || entity.frozen || isRobotyPlatform(entity);
+	return entity.frozen || isRobotyPlatform(entity);
 }
 
 function isRobotyPlatform(entity) {
@@ -291,21 +291,148 @@ function updateSplitStatuses() {
 	}
 }
 
+function enemyLandingHeight(enemy, x, fromY, toY) {
+	let landing = Infinity;
+	visitTileArea(x - enemy.w, fromY - .01, x + enemy.w, toY + .01, (row, col) => {
+		const tile = thisLevel[row][col];
+		if (!blockProperties[tile][1]) return;
+		const surface = row * TILE_SIZE + (halfBlock(tile)?.offset ?? 0);
+		if (surface >= fromY - .01 && surface <= toY) landing = Math.min(landing, surface);
+	});
+	return landing;
+}
+
+function enemyGroundScore(enemy, target, direction, jump) {
+	let {x, y, vx, vy} = enemy;
+	let grounded = enemy.onob && !jump;
+	if (jump) vy = characterJumpVelocity(enemy);
+	const gravity = Math.sign(enemy.weight2) * Math.sqrt(Math.abs(enemy.weight2));
+	const acceleration = enemy.id === STAPY && jump ? power * UPDATE2_ENTITIES.get(STAPY).speed : characterMovePower(enemy);
+	let best = Infinity;
+	for (let step = 0; step < 45; step++) {
+		const damping = grounded ? enemy.friction : 1 - (1 - enemy.friction) * .12;
+		const throttle = direction * (target.x - x) > Math.abs(vx) * 2 ? direction : 0;
+		vx = vx * damping + throttle * acceleration;
+		const nextX = x + vx;
+		if (entityFits(nextX, y, enemy.w, enemy.h)) x = nextX;
+		else vx = 0;
+		vy += gravity;
+		if (enemy.id === FOLDY) vy = Math.min(vy, 2.2);
+		const landing = vy >= 0 ? enemyLandingHeight(enemy, x, y, y + vy) : Infinity;
+		grounded = landing !== Infinity;
+		if (grounded) {
+			y = landing;
+			vy = 0;
+		} else if (entityFits(x, y + vy, enemy.w, enemy.h)) y += vy;
+		else vy = 0;
+		if (y >= levelHeight * TILE_SIZE) break;
+		const danger = forOverlappingTiles(x, y + 1, enemy.w, enemy.h + 1,
+			tile => blockProperties[tile].slice(4, 8).some(Boolean));
+		if (danger) break;
+		const gapX = Math.max(0, Math.abs(x - target.x) - enemy.w - target.w + 1);
+		const gapY = Math.abs(y - target.y);
+		const score = gapX + gapY * 1.15 + step * .22 + (jump ? 5 : 0);
+		if (grounded || (gapX < 1 && gapY < enemy.h / 2)) best = Math.min(best, score);
+	}
+	return best;
+}
+
+function enemyFlightStep(enemy, target, speed) {
+	const dy = target.y - target.h / 2 - (enemy.y - enemy.h / 2);
+	const dx = target.x - enemy.x;
+	const cap = value => Math.max(-speed, Math.min(speed, value));
+	const direct = [cap(dx), cap(dy)];
+	const fits = (x, y) => {
+		if (x < enemy.w || x > levelWidth * TILE_SIZE - enemy.w ||
+			y < enemy.h || y > levelHeight * TILE_SIZE) return false;
+		if (enemy.id === BLACK_HOLE) return !forOverlappingTiles(x, y, enemy.w, enemy.h, blackHoleBlocked);
+		return entityFits(x, y, enemy.w, enemy.h);
+	};
+	const continuous = (x, y) => enemy.id !== BELL || !enemy.rope ||
+		Boolean(bellRope(x, y - enemy.h, enemy.rope));
+	if (fits(enemy.x + direct[0], enemy.y + direct[1]) &&
+		continuous(enemy.x + direct[0], enemy.y + direct[1])) return direct;
+
+	const start = {x: enemy.x, y: enemy.y, first: null, col: 0, row: 0};
+	const pending = [start];
+	const seen = new Set(['0,0']);
+	let best = start;
+	let bestDistance = Math.hypot(dx, dy);
+	for (let i = 0; i < pending.length && i < 220; i++) {
+		const node = pending[i];
+		const distance = Math.hypot(enemy.x + dx - node.x, enemy.y + dy - node.y);
+		if (distance < bestDistance) {
+			best = node;
+			bestDistance = distance;
+		}
+		if (distance < speed) break;
+		for (const [stepX, stepY] of cardinal) {
+			const col = node.col + stepX;
+			const row = node.row + stepY;
+			const key = col + ',' + row;
+			const x = enemy.x + col * speed;
+			const y = enemy.y + row * speed;
+			if (seen.has(key) || !fits(x, y) || (!node.first && !continuous(x, y))) continue;
+			seen.add(key);
+			pending.push({x, y, col, row, first: node.first ?? [stepX * speed, stepY * speed]});
+		}
+	}
+	return best.first ?? [0, 0];
+}
+
 function steerEnemy(enemy) {
-	if (enemy.deathTimer < 30 || enemy.frozen || ifCarried(char.indexOf(enemy))) return;
+	const index = char.indexOf(enemy);
+	if (enemy.deathTimer < 30 || enemy.frozen || ifCarried(index) || levelTimer < enemy.stunnedUntil) return;
 	let nearest;
-	let distance = Infinity;
+	let distance = 14 * TILE_SIZE;
 	for (const target of char) {
-		if (target.charState !== 10 || isEnemy(target) || target.deathTimer < 30) continue;
+		if (target.charState !== 10 || target.deathTimer < 30) continue;
 		const gap = Math.hypot(target.x - enemy.x, target.y - enemy.y);
-		if (gap < distance && enemySeesCharacter(enemy, target)) {
+		if (gap < distance) {
 			nearest = target;
 			distance = gap;
 		}
 	}
-	if (nearest && Math.abs(nearest.x - enemy.x) > 1) {
-		enemy.moveHorizontal(Math.sign(nearest.x - enemy.x) * characterMovePower(enemy));
-	} else enemy.stopMoving();
+	if (!nearest) {
+		if (movesFreely(enemy)) enemy.vx = enemy.vy = 0;
+		enemy.stopMoving();
+		return;
+	}
+	if (movesFreely(enemy)) {
+		const speed = 4 * power * UPDATE2_ENTITIES.get(enemy.id).speed;
+		[enemy.vx, enemy.vy] = enemyFlightStep(enemy, nearest, speed);
+		return;
+	}
+	if (enemy.id >= 35) return;
+	const dx = nearest.x - enemy.x;
+	const direction = Math.abs(dx) > 1 ? Math.sign(dx) : 0;
+	if (enemy.id === DORA && enemy.lavaSwimming) {
+		enemy.vy = Math.sign(nearest.y - enemy.y) * 2.4;
+	} else if (enemy.submerged === 3 && enemy.weight2 > 0 && nearest.y < enemy.y) {
+		enemy.swimUp(.14 / enemy.weight2);
+		enemy.onob = false;
+		fallOff(index);
+	} else if (enemy.onob && enemy.landTimer > 2 && levelTimer >= (enemy.enemyPlanAt ?? 0)) {
+		enemy.enemyPlanAt = levelTimer + 8;
+		let best = {direction: 0, jump: false, score: Math.abs(dx) + Math.abs(nearest.y - enemy.y) * 1.15};
+		for (const step of new Set([direction, -direction, -1, 1, 0])) {
+			for (const jump of [false, true]) {
+				if (!jump && enemy.id === STAPY) continue;
+				const score = enemyGroundScore(enemy, nearest, step, jump);
+				if (score < best.score) best = {direction: step, jump, score};
+			}
+		}
+		enemy.enemyDirection = best.direction;
+		if (best.jump) {
+			enemy.jump(characterJumpVelocity(enemy));
+			enemy.onob = false;
+			fallOff(index);
+		}
+	}
+	let step = enemy.lavaSwimming || enemy.submerged === 3 ? direction : (enemy.enemyDirection ?? direction);
+	if (!enemy.onob && step && step !== direction && Math.abs(dx) < enemy.w + nearest.w) step = direction;
+	if (step) enemy.moveHorizontal(step * characterMovePower(enemy));
+	else enemy.stopMoving();
 }
 
 function updateEnemyContacts() {
@@ -321,6 +448,8 @@ function updateEnemyContacts() {
 				target.y <= attacker.y - attacker.h || attacker.y <= target.y - target.h) continue;
 			if (isIceBug(attacker)) {
 				if (!somewhereHeated(i)) freezeCharacter(i);
+			} else if (attacker.id === BLACK_HOLE) {
+				continue; // Attraction and contact are handled together for every Black Hole.
 			} else if (!isBug(attacker)) {
 				startDeath(i);
 			} else if (!target.poisonUntil) target.poisonUntil = levelTimer + GAME_TICKS_PER_SECOND;

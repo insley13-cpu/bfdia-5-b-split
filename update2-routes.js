@@ -28,8 +28,9 @@ function writePackPathMembership(data, keys) {
 	return data.replace(/(^|\n)(\d+)([^\r\n]*)(\r?\n)*$/, (_, newline, deaths, rest, ending) => {
 		const idx = rest.indexOf(SPLIT_ROUTES_PREFIX);
 		const doors = idx < 0 ? '' : rest.slice(idx);
+		const entityFormat = rest.includes(UPDATE2_ENTITY_FORMAT) ? UPDATE2_ENTITY_FORMAT : '';
 		const membership = keys?.length ? PACK_PATHS_PREFIX + JSON.stringify(keys) : '';
-		return newline + deaths + membership + doors + (ending ?? '\r\n');
+		return newline + deaths + entityFormat + membership + doors + (ending ?? '\r\n');
 	});
 }
 
@@ -95,10 +96,12 @@ function readPackedLevelStrings(text) {
 			}
 		}
 		const castEnd = terrainEnd + Number(count);
+		const entityFormat = lines[castEnd + 1 + Number(lines[castEnd])] ?? '';
 		if (castEnd > lines.length || lines.slice(terrainEnd, castEnd).some(line => {
 			const [id, x, y, info] = line.split(',');
 			const [state, motion] = (info ?? '').split(' ');
-			return !charD[Number(id)]?.[7] || !/^-?\d+\.\d{2}$/.test(x) || !/^-?\d+\.\d{2}$/.test(y) ||
+			const resolved = resolveUpdate2EntityId(Number(id), Number(state), entityFormat);
+			return !charD[resolved]?.[7] || !/^-?\d+\.\d{2}$/.test(x) || !/^-?\d+\.\d{2}$/.test(y) ||
 				!/^(0[3-9]|10)$/.test(state) || (['03', '04'].includes(state) && !/^\d{2}[0123]{2,}$/.test(motion));
 		})) throw Error('Invalid character data for ' + title + '.');
 		const dialogue = lines[castEnd];
