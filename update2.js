@@ -26,7 +26,7 @@ function resolveUpdate2EntityId(id, state, metadata) {
 }
 
 const UPDATE2_ENTITIES = new Map([
-	[15, {name:'Dora', width:1, height:2.5, weight:0.32, speed:1.8, jump:2, color:'#be8e64'}],
+	[15, {name:'Dora', width:1, height:2.5, weight:0.32, speed:1.8, jump:3.5, color:'#be8e64'}],
 	[16, {name:'Bottle', width:2, height:3, weight:0.12, speed:1, jump:2.5, color:'#a5d9de'}],
 	[17, {name:'Bomby', width:3, height:3, weight:0.9, speed:0.8, jump:2, color:'#414854'}],
 	[18, {name:'Grassy', width:1.5, height:1.5, weight:0.10, speed:1.2, jump:3, color:'#82bb52'}],
