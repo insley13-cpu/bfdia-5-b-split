@@ -116,7 +116,11 @@ function characterJumpVelocity(entity) {
 	}
 	// Gravity is applied before moving. Compute the launch velocity for the
 	// discrete apex at native weight so cargo still influences actual height.
-	const gravity = Math.sqrt(entity.id === ROBOTY ? entity.weight2 : entity.weight);
+	return jumpVelocityForHeight(height, entity.id === ROBOTY ? entity.weight2 : entity.weight);
+}
+
+function jumpVelocityForHeight(height, weight) {
+	const gravity = Math.sqrt(weight);
 	const ticks = Math.max(1, Math.ceil((Math.sqrt(1 + 8 * height / gravity) - 1) / 2));
 	return -(height / ticks + gravity * (ticks + 1) / 2);
 }

@@ -5801,6 +5801,7 @@ function putDown(i) {
 }
 
 function charThrow(i) {
+	recordCharacterThrow(char[i], levelTimer);
 	char[i].weight2 = char[i].weight;
 	char[char[i].carryObject].weight2 = char[char[i].carryObject].weight;
 	const thrown = char[char[i].carryObject];
@@ -8931,7 +8932,9 @@ function draw() {
 							!recover
 						) {
 							if (char[control].submerged == 3) char[control].swimUp(0.14 / char[control].weight2);
-							else char[control].jump(characterJumpVelocity(char[control]));
+							else char[control].jump(char[control].id === DAVID
+								? jumpVelocityForHeight(3.5 * TILE_SIZE, char[control].weight)
+								: characterJumpVelocity(char[control]));
 							char[control].onob = false;
 							fallOff(control);
 						}
