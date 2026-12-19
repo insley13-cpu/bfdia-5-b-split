@@ -306,6 +306,7 @@ function tileAt(j, i, y) {
 // Load Level Data
 function loadLevels() {
 	splitDoorRoutesByLevel = [];
+	packBatch3 = [];
 	levelCount = 53;
 	levels = new Array(levelCount);
 	startLocations = new Array(levelCount);
@@ -408,6 +409,7 @@ function loadLevels() {
 function loadLevelpack(levelData) {
 	levelCount = levelData.length;
 	splitDoorRoutesByLevel = new Array(levelCount);
+	packBatch3 = new Array(levelCount);
 	packPathMembership = new Array(levelCount);
 	levels = new Array(levelCount);
 	startLocations = new Array(levelCount);
@@ -498,6 +500,7 @@ function loadLevelpack(levelData) {
 		mdao2 += parseInt(lines[i], 10);
 		mdao[lvl] = mdao2;
 		splitDoorRoutesByLevel[lvl] = readSplitRoutes(lines[i], levels[lvl]);
+		packBatch3[lvl] = readBatch3Level(lines[i]);
 		packPathMembership[lvl] = readPackPathMembership(lines[i]);
 	}
 }
@@ -711,6 +714,7 @@ for (const [index, {base}] of HALF_BLOCKS.entries()) {
 }
 blockProperties[BREAKABLE_GROUND] = blockProperties[1].slice();
 blockProperties[BLACK_HOLE_GROUND] = blockProperties[1].slice();
+registerBatch3Tiles(blockProperties);
 const switches = [[31,33,32,34,79,78,81,82],[51,53,52,54,133,134],[65,61,60,62,63,64],[],[],[14,16,83,85]];
 
 // [0] - hitbox width
@@ -2036,7 +2040,7 @@ const charStateNames = ['', 'Dead', 'Being Recovered', 'Deadly & Moving', 'Movin
 const editorObjectTypes = [3, 4, 5, 6, 8, 9, 10, ENEMY_STATE];
 const charStateNamesShort = ['', 'D', 'BR', 'D&M', 'M', 'D', 'C', 'E', 'NPC', 'R', 'P'];
 const toolNames = ['Draw Tool', 'Eraser Tool', 'Fill Rectangle Tool', 'Fill Tool', 'Eyedropper Tool', 'Selection Tool', 'Row Tool', 'Column Tool', '', 'Copy', 'Undo / Redo', 'Clear'];
-const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name), 'Breakable Ground', UPDATE2_TUNING.blackHoleBlockName];
+const tileNames = ['Air','Red Ground Block','Downward Facing Gray Spikes','Upward Facing Gray Spikes','Right Facing Gray Spikes','Left Facing Gray Spikes','End Gate','"E" Tree','Dialogue Starter','Red Background Block','Green Ground Block','Green Background Block','Win Token','Spring Block','Left Conveyer','Heater','Right Conveyer','Gray Spike Ball','Upward One-Way Platform','Downward Facing Black Spikes','Upward Facing Black Spikes','Right Facing Black Spikes','Left Facing Black Spikes','Downward Facing Black Spikes with Support Cable','Vertical Support Cable','Vertical Support Cable Connected Right','Horizontal Support Cable','Top Left Support Cable Connector','Horizontal Support Cable Connected Down','Horizontal Support Cable Connected Up','Vertical Support Cable Connected Left','Yellow Switch Block Solid','Dark Yellow Switch Block Solid','Yellow Switch Block Passable','Dark Yellow Switch Block Passable','Yellow Lever Facing Left','Yellow Lever Facing Right','Blue Lever Facing Left','Blue Lever Facing Right','Green Background Block with Upward One-Way Platform','Yellow Button','Blue Button','Gray Grass','Gray Dirt','Right Facing One-Way Platform','Two-Way Gray Spikes Top Left','Two-Way Gray Spikes Top Right','Crumbling Rock','Conglomerate-Like Background Block','Lamp','Gray Gems','Blue Switch Block Solid','Dark Blue Switch Block Solid','Blue Switch Block Passable','Dark Blue Switch Block Passable','Conglomerate-Like Background Block with Upward One-Way Platform','Gray Block','Green Lever Facing Left','Green Lever Facing Right','"V" Tree','Dark Green Switch Block Solid','Green Switch Block Passable','Dark Green Switch Block Passable','Green Switch Platform Up Solid','Green Switch Platform Up Passable','Green Switch Block Solid','Spotlight','Black Block','Left Facing One-Way Platform','Downward One-Way Platform','Green Background Block with Left Facing One-Way Platform','Green Button','Black Spike Ball','Purple Ground Block','"Wind Gust" Block','Vertical Electric Barrier','Horiontal Electric Barrier','Purple Background Block','Yellow Switch Spike Ball Passable','Yellow Switch Spike Ball Solid','"I" Tree','Yellow Switch Platform Up Solid','Yellow Switch Platform Up Passable','One-Way Conveyer Left','One-Way Conveyer Left (not moving)','One-Way Conveyer Right','One-Way Conveyer Right (not moving)','Purple Background Block Slanted Bottom Left','Purple Background Block Slanted Bottom Right','Light Gray Vertical Support Cable','Light Gray Horizontal Support Cable','Light Gray Horizontal Support Cable Connected Down','Light Gray Horizontal Support Cable Connected Up','Wood Block','Wood Background Block','Danger Zone Background Block','Purple Background Block Slanted Top Right','Purple Background Block Slanted Top Left','Gray Metal Ground Block','Wooden Background Block... again?','Acid','Acid Glow','Yellow Metal Ground Block','Lava','Lava Glow','Red Metal Ground Block','Yellow Metal Background Block','Dark Gray Metal Ground Block','Conveyer Lever Facing Left','Conveyer Lever Facing Right','Picture','','','','','','','','','','','','','','','','','','','','Water','Brick Ground Block','Wall of Text','Blue Switch Platform Up Solid','Blue Switch Platform Up Passable','Split Door', ...HALF_BLOCKS.map(({name}) => name), 'Breakable Ground', UPDATE2_TUNING.blackHoleBlockName, ...batch3TileNames];
 initializeUpdate2Entities();
 let charDropdown = -1;
 let charDropdownMS = -1;
@@ -2362,6 +2366,16 @@ async function loadingScreen() {
 	}
 	for (let i = 0; i < blockProperties.length; i++) {
 		if (i === SPLIT_DOOR) continue; // Split Door is drawn directly.
+		if (i >= BATCH3_CRUMBLING && i <= BATCH3_LAST_DIALOGUE) {
+			const tile = document.createElement('canvas');
+			tile.width = tile.height = TILE_SIZE * scaleFactor;
+			const paint = tile.getContext('2d');
+			paint.scale(scaleFactor, scaleFactor);
+			drawBatch3Tile(paint, i);
+			svgTiles[i] = tile;
+			svgTilesVB[i] = [0, 0, TILE_SIZE, TILE_SIZE];
+			continue;
+		}
 		if (i === BLACK_HOLE_GROUND) {
 			const redGround = resourceData['blocks/b0001.svg'];
 			const svg = atob(redGround.split(',')[1]).replace('#D81C12', '#000000').replace('#92130C', '#555555');
@@ -2628,6 +2642,7 @@ function lcTextBoxes() {
 function generateDialogueTextBoxes() {
 	textBoxes[1] = [];
 	for (var i = 0; i < myLevelDialogue[1].length; i++) {
+		myLevelDialogue[1][i].linecount ??= 1;
 		textBoxes[1].push(new TextBox(myLevelDialogue[1][i].text, 665 + diaInfoHeight * 3, 0, 240 - diaInfoHeight * 3, 0, '#626262', '#ffffff', '#000000', 20, 20, 'Helvetica', false, [5, 0, 0, 0], 0, 10, true));
 	}
 }
@@ -3126,7 +3141,7 @@ function playGame() {
 
 function gameDialogOpen() {
 	return splitSettingsDialog?.open || restartLevelDialog?.open || document.getElementById('character-picker').open ||
-		document.getElementById('pack-importer').open;
+		document.getElementById('pack-importer').open || batch3SettingsDialog?.open;
 }
 
 function showGameDialog(dialog) {
@@ -3518,7 +3533,7 @@ function updateSplitDoor() {
 
 function testLevelCreator() {
 	if (myLevelChars[1].length > 0) {
-		if (myLevelDialogue[1].length == 0) {
+		if (editorLegacyDialogue.length == 0) {
 			for (let i = 0; i < myLevel[1].length; i++) {
 				for (let j = 0; j < myLevel[1][i].length; j++) {
 					if (myLevel[1][i][j] == 8) myLevel[1][i][j] = 0;
@@ -3994,6 +4009,7 @@ function resetLevel() {
 	HPRCBubbleFrame = 0;
 	tileDepths = [[], [], [], []];
 	let branchControl = -1;
+	let spawnToRuntime;
 	if (playMode == 2) {
 		charCount = myLevelChars[1].length;
 		levelWidth = myLevel[1][0].length;
@@ -4021,7 +4037,7 @@ function resetLevel() {
 				charD[id][4],
 				charD[id][6],
 				charD[id][8],
-				id < 35 ? charModels[id].defaultExpr : 0
+				isContestantId(id) ? charModels[id].defaultExpr : 0
 			);
 			if (char[i].charState == 9) {
 				char[i].expr = 1;
@@ -4030,7 +4046,7 @@ function resetLevel() {
 				char[i].legdire = 0;
 				char[i].diaMouthFrame = 0;
 			} else {
-				char[i].expr = charModels[char[i].id].defaultExpr;
+				char[i].expr = charModels[char[i].id]?.defaultExpr ?? 0;
 			}
 
 			if (char[i].charState >= 9) charCount2++;
@@ -4045,10 +4061,10 @@ function resetLevel() {
 		cLevelDialogueChar = [];
 		cLevelDialogueFace = [];
 		cLevelDialogueText = [];
-		for (let i = 0; i < myLevelDialogue[1].length; i++) {
-			cLevelDialogueChar.push(myLevelDialogue[1][i].char);
-			cLevelDialogueFace.push(myLevelDialogue[1][i].face);
-			cLevelDialogueText.push(myLevelDialogue[1][i].text);
+		for (const line of editorLegacyDialogue) {
+			cLevelDialogueChar.push(line.char);
+			cLevelDialogueFace.push(line.face);
+			cLevelDialogueText.push(line.text);
 		}
 
 		currentLevelDisplayName = myLevelInfo.name;
@@ -4079,7 +4095,7 @@ function resetLevel() {
 				charD[id][4],
 				charD[id][6],
 				charD[id][8],
-				id < 35 ? charModels[id].defaultExpr : 0
+				isContestantId(id) ? charModels[id].defaultExpr : 0
 			);
 			if (char[i].charState == 9) {
 				char[i].expr = 1;
@@ -4088,7 +4104,7 @@ function resetLevel() {
 				char[i].legdire = 0;
 				char[i].diaMouthFrame = 0;
 			} else {
-				char[i].expr = charModels[char[i].id].defaultExpr;
+				char[i].expr = charModels[char[i].id]?.defaultExpr ?? 0;
 			}
 
 			if (char[i].charState >= 9) charCount2++;
@@ -4103,10 +4119,10 @@ function resetLevel() {
 		cLevelDialogueChar = [];
 		cLevelDialogueFace = [];
 		cLevelDialogueText = [];
-		for (let i = 0; i < myLevelDialogue[1].length; i++) {
-			cLevelDialogueChar.push(myLevelDialogue[1][i].char);
-			cLevelDialogueFace.push(myLevelDialogue[1][i].face);
-			cLevelDialogueText.push(myLevelDialogue[1][i].text);
+		for (const line of editorLegacyDialogue) {
+			cLevelDialogueChar.push(line.char);
+			cLevelDialogueFace.push(line.face);
+			cLevelDialogueText.push(line.text);
 		}
 
 		currentLevelDisplayName = myLevelInfo.name;
@@ -4142,7 +4158,7 @@ function resetLevel() {
 				charD[id][4],
 				charD[id][6],
 				charD[id][8],
-				id < 35 ? charModels[id].defaultExpr : 0
+				isContestantId(id) ? charModels[id].defaultExpr : 0
 			);
 			if (char[i].charState == 9) {
 				char[i].expr = 1;
@@ -4151,7 +4167,7 @@ function resetLevel() {
 				char[i].legdire = 0;
 				char[i].diaMouthFrame = 0;
 			} else {
-				char[i].expr = charModels[char[i].id].defaultExpr;
+				char[i].expr = charModels[char[i].id]?.defaultExpr ?? 0;
 			}
 
 			if (state >= 9) charCount2++;
@@ -4168,6 +4184,7 @@ function resetLevel() {
 		cLevelDialogueFace = dialogueFace[currentLevel];
 		cLevelDialogueText = dialogueText[currentLevel];
 		const speakers = originalEntities.map(spawn => entities.findIndex(entity => entity.spawn === spawn));
+		spawnToRuntime = speakers;
 		const lines = cLevelDialogueChar
 			.map((speaker, line) => ({speaker: speaker < 50 ? speakers[speaker] : speaker, line}))
 			.filter(({speaker}) => speaker >= 0);
@@ -4182,6 +4199,8 @@ function resetLevel() {
 			currentLevelDisplayName = (currentLevel + 1).toString().padStart(3, '0') + '. ' + levelName[currentLevel];
 		}
 	}
+	resetBatch3Gameplay(spawnToRuntime);
+	legacyDialogue = [cLevelDialogueChar, cLevelDialogueFace, cLevelDialogueText];
 	charDepths = new Array((charCount + 1) * 2).fill(-1);
 	for (let i = 0; i < charCount; i++) charDepths[i * 2] = Math.floor(charCount - i - 1);
 	control = branchControl < 0 ? char.findIndex(entity => entity.charState === 10) : branchControl;
@@ -4281,6 +4300,7 @@ function drawLevel(context) {
 	for (let j = 0; j < tileDepths[2].length; j++) {
 		addTileMovieClip(tileDepths[2][j].x, tileDepths[2][j].y, context);
 	}
+	drawStickyCoating(context, thisLevel, activeBatch3Level);
 	// We draw the characters in here so we can layer liquids above them.
 	drawCharacters(context);
 	// Draw Liquids
@@ -4316,6 +4336,7 @@ function drawCharacters(context) {
 			}
 
 			context.save();
+			if (char[i].zombie) context.filter = 'sepia(.9) hue-rotate(62deg) saturate(2)';
 			if (char[i].frozen) context.filter = 'grayscale(1) sepia(1) hue-rotate(155deg) saturate(2.8)';
 			if (char[i].poisonUntil) applyPoisonTint(context, char[i]);
 			if (char[i].charState >= 3) {
@@ -5241,7 +5262,7 @@ function leverSwitch2(j, c) {
 function checkDeath(i) {
 	for (let y = Math.floor((char[i].y - char[i].h) / 30); y <= Math.floor((char[i].y - 0.01) / 30); y++) {
 		for (let x = Math.floor((char[i].x - char[i].w) / 30); x <= Math.floor((char[i].x + char[i].w) / 30); x++) {
-			if (!outOfRange(x, y) && !(char[i].id === DORA && isLava(thisLevel[y][x]))) {
+			if (!outOfRange(x, y) && !ignoreBatch3Hazard(char[i], thisLevel[y][x]) && !(char[i].id === DORA && isLava(thisLevel[y][x]))) {
 				if (
 					blockProperties[thisLevel[y][x]][4] ||
 					blockProperties[thisLevel[y][x]][5] ||
@@ -5256,7 +5277,7 @@ function checkDeath(i) {
 }
 
 function heat(i) {
-	if (char[i].frozen || [ROBOTY, DORA, BOMBY, BLACK_HOLE, ICE_BLOCK].includes(char[i].id)) {
+	if (heatResistanceTicks(char[i]) || char[i].frozen || [ROBOTY, DORA, BOMBY, BLACK_HOLE, ICE_BLOCK].includes(char[i].id)) {
 		if (char[i].heated === 1) unheat(i);
 		return;
 	}
@@ -5442,6 +5463,8 @@ function verticalProp(i, sign, prop, x, y) {
 	for (let j = Math.floor((x - char[i].w) / 30); j <= Math.floor((x + char[i].w - 0.01) / 30); j++) {
 		if (!outOfRange(j, yTile)) {
 			const tile = thisLevel[yTile][j];
+			if (tile === BATCH3_GATE && canPassBatch3Gate(char[i], j, yTile)) continue;
+			if (prop >= 4 && ignoreBatch3Hazard(char[i], tile)) continue;
 			if (blockProperties[tile][prop] && !(prop <= 1 && halfBlock(tile)) &&
 				!(char[i].id === DORA && isLava(tile))) {
 				if (prop != 1 || !ifCarried(i) || allSolid(tile)) {
@@ -5478,6 +5501,8 @@ function horizontalProp(i, sign, prop, x, y) {
 	for (let j = Math.floor((y - char[i].h) / 30); j <= Math.floor((y - 0.01) / 30); j++) {
 		if (!outOfRange(xTile, j)) {
 			const tile = thisLevel[j][xTile];
+			if (tile === BATCH3_GATE && canPassBatch3Gate(char[i], xTile, j)) continue;
+			if (prop >= 4 && ignoreBatch3Hazard(char[i], tile)) continue;
 			if (blockProperties[tile][prop] && tileOverlapsY(tile, j, y - char[i].h, y) &&
 				!(char[i].id === DORA && isLava(tile))) {
 				return true;
@@ -5518,6 +5543,7 @@ function horizontalType(i, sign, prop) {
 }
 
 function land(i, y, vy) {
+	batch3Landing(char[i], y);
 	handleFragileLanding(i, y);
 	if (char[i].id === STAPY && !char[i].onob) char[i].vx = char[i].fricGoal;
 	char[i].y = y;
@@ -5566,7 +5592,8 @@ function onlyConveyorsUnder(i) {
 }
 
 function startCutScene() {
-	if (cutScene == 0) {
+	if ((cutScene === 0 || cutScene === 3) && !legacyDialogueActivated) {
+		legacyDialogueActivated = true;
 		if (toSeeCS && cLevelDialogueChar.length > 0) {
 			cutScene = 1;
 			cutSceneLine = 0;
@@ -5589,6 +5616,10 @@ function startCutScene() {
 }
 
 function endCutScene() {
+	if (activeDialogueId !== null) {
+		finishNumberedDialogue();
+		return;
+	}
 	toSeeCS = false;
 	cutScene = 2;
 	rescue();
@@ -5597,16 +5628,16 @@ function endCutScene() {
 
 function rescue() {
 	for (let i = 0; i < charCount; i++) {
-		if (char[i].charState == 9) {
+		if (char[i].charState == 9 && !Object.values(activeBatch3Level.dialogues).some(seq => seq.recruits.includes(i))) {
 			char[i].charState = 10;
-			char[i].expr = charModels[char[i].id].defaultExpr;
+			char[i].expr = charModels[char[i].id]?.defaultExpr ?? 0;
 		}
 	}
 }
 
 function displayLine(level, line) {
 	let p = cLevelDialogueChar[line];
-	if (p >= 50 && p < 60) {
+	while (p >= 50 && p < 60) {
 		leverSwitch(p - 50);
 		cutSceneLine++;
 		line++;
@@ -5805,7 +5836,7 @@ function charThrow(i) {
 	char[i].weight2 = char[i].weight;
 	char[char[i].carryObject].weight2 = char[char[i].carryObject].weight;
 	const thrown = char[char[i].carryObject];
-	const throwBoost = thrown.id === FOLDY ? 1.45 : 1;
+	const throwBoost = (thrown.id === FOLDY ? 1.45 : 1) * (isWaterBarfBag(char[i]) ? 2 : 1);
 	thrown.vy = -7.5 * throwBoost;
 	char[char[i].carryObject].vx = char[i].vx;
 	if (char[i].dire <= 2) {
@@ -6083,6 +6114,8 @@ function resetLevelCreator() {
 	charCount2 = 0;
 	charCount = 0;
 	myLevelDialogue = [[], [], []];
+	editorBatch3 = Array.from({length:3}, emptyBatch3Level);
+	resetBatch3EditorPage();
 	myLevelInfo = {name: 'Untitled', desc: ''};
 	// setEndGateLights();
 	LCEndGateX = -1;
@@ -6358,6 +6391,8 @@ function undo() {
 	// 	levelCreator.tools.tool9.gotoAndStop(2);
 	// }
 	undid = !undid;
+	resetBatch3EditorPage();
+	generateDialogueTextBoxes();
 	setCoinAndDoorPos();
 	levelTimer = 0;
 	char = new Array(myLevelChars[1].length);
@@ -6392,6 +6427,7 @@ function copyRect() {
 }
 
 function LCSwapLevelData(a, b) {
+	editorBatch3[b] = structuredClone(editorBatch3[a]);
 	editorSplitRoutes[b] = editorSplitRoutes[a];
 	myLevel[b] = new Array(myLevel[a].length);
 	for (let y = 0; y < myLevel[a].length; y++) {
@@ -6414,9 +6450,10 @@ function LCSwapLevelData(a, b) {
 		myLevelChars[b][y] = cloneCharInfo(myLevelChars[a][y], false);
 	}
 
-	myLevelDialogue[b] = new Array(myLevelDialogue[a].length);
-	for (let y = 0; y < myLevelDialogue[a].length; y++) {
-		let obj = myLevelDialogue[a][y];
+	const sourceDialogue = a === 1 ? editorLegacyDialogue : myLevelDialogue[a];
+	myLevelDialogue[b] = new Array(sourceDialogue.length);
+	for (let y = 0; y < sourceDialogue.length; y++) {
+		let obj = sourceDialogue[y];
 		myLevelDialogue[b][y] = {char: obj.char, face: obj.face, text: obj.text, linecount: obj.linecount};
 	}
 }
@@ -6569,6 +6606,10 @@ function updateLCtiles() {
 			drawConnectedGroundBorders(osctx3, myLevel[1], x, y, tlx + x * scale, tly + y * scale, scale);
 		}
 	}
+	osctx3.save();
+	osctx3.translate(tlx, tly);
+	drawStickyCoating(osctx3, myLevel[1], editorBatch3[1], scale);
+	osctx3.restore();
 }
 
 function setTool(i) {
@@ -6803,14 +6844,7 @@ function drawLCCharInfo(i, y) {
 				setUndo();
 				char.splice(i + 1, 0, cloneChar(char[i]));
 				myLevelChars[1].splice(i + 1, 0, cloneCharInfo(myLevelChars[1][i], true));
-				// Update dialogue tab
-				for (let j = myLevelDialogue[1].length - 1; j >= 0; j--) {
-					if (myLevelDialogue[1][j].char < 50) {
-						if (myLevelDialogue[1][j].char > i) {
-							myLevelDialogue[1][j].char++;
-						}
-					}
-				}
+				remapDialogueCast(slot => slot > i ? slot + 1 : slot);
 				duplicateChar = false;
 			}
 		} else if (reorderCharDown) {
@@ -6819,16 +6853,7 @@ function drawLCCharInfo(i, y) {
 					setUndo();
 					[char[i], char[i + 1]] = [char[i + 1], char[i]];
 					[myLevelChars[1][i], myLevelChars[1][i + 1]] = [myLevelChars[1][i + 1], myLevelChars[1][i]];
-					// Update dialogue tab
-					for (let j = myLevelDialogue[1].length - 1; j >= 0; j--) {
-						if (myLevelDialogue[1][j].char < 50) {
-							if (myLevelDialogue[1][j].char == i) {
-								myLevelDialogue[1][j].char++;
-							} else if (myLevelDialogue[1][j].char == i + 1) {
-								myLevelDialogue[1][j].char--;
-							}
-						}
-					}
+					remapDialogueCast(slot => slot === i ? i + 1 : slot === i + 1 ? i : slot);
 				}
 				reorderCharDown = false;
 			}
@@ -6838,16 +6863,7 @@ function drawLCCharInfo(i, y) {
 					setUndo();
 					[char[i], char[i - 1]] = [char[i - 1], char[i]];
 					[myLevelChars[1][i], myLevelChars[1][i - 1]] = [myLevelChars[1][i - 1], myLevelChars[1][i]];
-					// Update dialogue tab
-					for (let j = myLevelDialogue[1].length - 1; j >= 0; j--) {
-						if (myLevelDialogue[1][j].char < 50) {
-							if (myLevelDialogue[1][j].char == i) {
-								myLevelDialogue[1][j].char--;
-							} else if (myLevelDialogue[1][j].char == i - 1) {
-								myLevelDialogue[1][j].char++;
-							}
-						}
-					}
+					remapDialogueCast(slot => slot === i ? i - 1 : slot === i - 1 ? i : slot);
 				}
 				reorderCharUp = false;
 			}
@@ -6892,16 +6908,7 @@ function drawLCCharInfo(i, y) {
 					setUndo();
 					char.splice(i, 1);
 					myLevelChars[1].splice(i, 1);
-					// Update dialogue tab
-					for (let j = myLevelDialogue[1].length - 1; j >= 0; j--) {
-						if (myLevelDialogue[1][j].char < 50) {
-							if (myLevelDialogue[1][j].char == i) {
-								myLevelDialogue[1].splice(j, 1);
-							} else if (myLevelDialogue[1][j].char > i) {
-								myLevelDialogue[1][j].char--;
-							}
-						}
-					}
+					remapDialogueCast(slot => slot === i ? -1 : slot > i ? slot - 1 : slot);
 				}
 			}
 		}
@@ -7166,7 +7173,7 @@ function resetLCChar(i) {
 	char[i].friction = charD[id][4];
 	char[i].heatSpeed = charD[id][6];
 	char[i].hasArms = charD[id][8];
-	char[i].dExpr = id < 35 ? charModels[id].defaultExpr : 0;
+	char[i].dExpr = isContestantId(id) ? charModels[id].defaultExpr : 0;
 }
 
 function cloneChar(charObj) {
@@ -7222,7 +7229,7 @@ function generateCharFromInfo(info) {
 		charD[id][4],
 		charD[id][6],
 		charD[id][8],
-		id < 35 ? charModels[id].defaultExpr : 0
+		isContestantId(id) ? charModels[id].defaultExpr : 0
 	);
 	if (info[1] == -1 || info[2] == -1) {
 		newChar.placed = false;
@@ -7331,16 +7338,16 @@ function generateLevelString() {
 		}
 		lcLevelString += '\r\n';
 	}
-	lcLevelString += myLevelDialogue[1].length.toString().padStart(2, '0') + '\r\n';
-	for (let i = 0; i < myLevelDialogue[1].length; i++) {
+	lcLevelString += editorLegacyDialogue.length.toString().padStart(2, '0') + '\r\n';
+	for (let i = 0; i < editorLegacyDialogue.length; i++) {
 		lcLevelString +=
-			myLevelDialogue[1][i].char.toString().padStart(2, '0') +
-			(myLevelDialogue[1][i].face == 2 ? 'H' : 'S') +
+			editorLegacyDialogue[i].char.toString().padStart(2, '0') +
+			(editorLegacyDialogue[i].face == 2 ? 'H' : 'S') +
 			' ' +
-			myLevelDialogue[1][i].text +
+			editorLegacyDialogue[i].text +
 			'\r\n';
 	}
-	lcLevelString += myLevelNecessaryDeaths.toString().padStart(6, '0') + UPDATE2_ENTITY_FORMAT;
+	lcLevelString += myLevelNecessaryDeaths.toString().padStart(6, '0') + UPDATE2_ENTITY_FORMAT + serializeBatch3Level();
 	const configuredDoors = editorSplitRoutes[1]?.filter(({x, y, routes}) =>
 		myLevel[1][y]?.[x] === SPLIT_DOOR && routes.length);
 	if (configuredDoors?.length) lcLevelString += SPLIT_ROUTES_PREFIX + JSON.stringify(configuredDoors);
@@ -7490,7 +7497,7 @@ function readLevelString(str) {
 			charD[id][4],
 			charD[id][6],
 			charD[id][8],
-			id < 35 ? charModels[id].defaultExpr : 0
+			isContestantId(id) ? charModels[id].defaultExpr : 0
 		);
 		if (myLevelChars[1][e][1] < 0 || myLevelChars[1][e][2] < 0) char[e].placed = false;
 		if (myLevelChars[1][e][3] == 3 || myLevelChars[1][e][3] == 4) {
@@ -7550,6 +7557,8 @@ function readLevelString(str) {
 
 	myLevelNecessaryDeaths = parseInt(lines[i], 10);
 	editorSplitRoutes[1] = readSplitRoutes(lines[i], myLevel[1]);
+	editorBatch3[1] = readBatch3Level(lines[i]);
+	resetBatch3EditorPage();
 }
 
 function readExploreLevelString(str) {
@@ -7682,7 +7691,7 @@ function readExploreLevelString(str) {
 			charD[id][4],
 			charD[id][6],
 			charD[id][8],
-			id < 35 ? charModels[id].defaultExpr : 0
+			isContestantId(id) ? charModels[id].defaultExpr : 0
 		);
 		if (myLevelChars[1][e][1] < 0 || myLevelChars[1][e][2] < 0) char[e].placed = false;
 		if (myLevelChars[1][e][3] == 3 || myLevelChars[1][e][3] == 4) {
@@ -7737,6 +7746,8 @@ function readExploreLevelString(str) {
 
 	myLevelNecessaryDeaths = parseInt(lines[i], 10);
 	editorSplitRoutes[1] = readSplitRoutes(lines[i], myLevel[1]);
+	editorBatch3[1] = readBatch3Level(lines[i]);
+	resetBatch3EditorPage();
 }
 
 function setLCMessage(text) {
@@ -7804,6 +7815,7 @@ function resetCharPositions() {
 }
 
 function shiftSplitDoorRoutes(axis, edge, amount) {
+	shiftBatch3Tiles(axis, edge, amount);
 	editorSplitRoutes[1] = (editorSplitRoutes[1] ?? []).flatMap(door => {
 		if (door[axis] < edge) return [door];
 		if (door[axis] === edge && amount < 0) return [];
@@ -8524,10 +8536,11 @@ function mouseup(event) {
 
 function keydown(event) {
 	if (gameDialogOpen()) return;
+	const wasShiftDown = _keysDown[16];
 	_keysDown[event.keyCode || event.charCode] = true;
-	if ((event.code === 'KeyX' || event.key?.toLowerCase() === 'x') && !event.repeat &&
+	if ((event.key === 'Shift' || event.keyCode === 16) && !wasShiftDown && !event.repeat &&
 		menuScreen === 3 && cutScene !== 1 && cutScene !== 2 && !recover) {
-		if (activateJumpscare(control) || activateUpdate2Ability(control)) event.preventDefault();
+		if (activateJumpscare(control) || activateUpdate2Ability(control) || activateBatch3Ability(control)) event.preventDefault();
 	}
 
 	if (editingTextBox && event.key) {
@@ -8905,7 +8918,7 @@ function draw() {
 							} else if (
 								HPRC2 < 10000 &&
 								near2(control, HPRC2) &&
-								char[control].hasArms &&
+								canOperateHPRC(char[control]) &&
 								char[control].onob
 							) {
 								char[control].stopMoving();
@@ -8949,6 +8962,7 @@ function draw() {
 			}
 			updateSplitStatuses();
 			updateNewEntityStatuses();
+			updateBatch3Characters();
 			for (const entity of char) {
 				entity.frameStartX = entity.x;
 				entity.frameStartY = entity.y;
@@ -8977,6 +8991,7 @@ function draw() {
 						if (isEnemy(char[i])) steerBug(char[i]);
 						else steerPlayableBug(i);
 					} else if (char[i].charState === ENEMY_STATE) steerEnemy(char[i]);
+					if (!movesFreely(char[i])) applyBatch3Wind(char[i]);
 					moveUpdate2Entity(i);
 					if (char[i].deathTimer >= 30) char[i].charMove();
 					if (char[i].id == 3) {
@@ -9441,6 +9456,8 @@ function draw() {
 			mergeTeardrops();
 			updateBlackHoleAttraction();
 			updateEnemyContacts();
+			tickBatch3Terrain();
+			tickNumberedDialogue();
 			updateSplitDoor();
 			if (!pendingSplitRoute && !wipeTimer && normalGateReady()) {
 				wipeTimer = 1;
@@ -9678,7 +9695,7 @@ function draw() {
 										charD[i][4],
 										charD[i][6],
 										charD[i][8],
-										i < 35 ? charModels[i].defaultExpr : 0
+										isContestantId(i) ? charModels[i].defaultExpr : 0
 									)
 								);
 								char[char.length - 1].placed = false;
@@ -10121,7 +10138,16 @@ function draw() {
 
 				case 4:
 					// Dialogue
-					var tabContentsHeight = 5;
+					const dialoguePage = syncEditorDialoguePage();
+					const pageY = tabWindowY + 4;
+					ctx.font = '14px Helvetica';
+					drawSimpleButton('◀', () => syncEditorDialoguePage(-1), 666, pageY, 28, 22, 3, '#ffffff', '#404040', '#666666', '#555555');
+					drawSimpleButton('▶', () => syncEditorDialoguePage(1), 908, pageY, 28, 22, 3, '#ffffff', '#404040', '#666666', '#555555');
+					ctx.fillStyle = '#333333';
+					ctx.textAlign = 'center';
+					ctx.fillText(dialoguePage.ids.length ? (dialoguePage.id ? 'Dialogue D' + dialoguePage.id : 'Original dialogue') +
+						'  ·  ' + (dialoguePage.ids.indexOf(dialoguePage.id) + 1) + ' / ' + dialoguePage.ids.length : 'Place a dialogue block', 800, pageY + 15);
+					var tabContentsHeight = 33;
 					for (let i = 0; i < myLevelDialogue[1].length; i++) {
 						tabContentsHeight += diaInfoHeight * myLevelDialogue[1][i].linecount + 5;
 					}
@@ -10163,7 +10189,7 @@ function draw() {
 					// ctx.font = '20px Helvetica';
 					//myLevelDialogue[1][i].linecount
 					dialogueTabCharHover = [-1,0];
-					let diaInfoY = (selectedTab + 1) * tabHeight + 5 - diaTabScrollBar;
+					let diaInfoY = (selectedTab + 1) * tabHeight + 33 - diaTabScrollBar;
 					for (let i = 0; i < myLevelDialogue[1].length; i++) {
 						if ((reorderDiaUp || reorderDiaDown) && onRect(_xmouse,_ymouse - diaTabScrollBar,665,diaInfoY,260,diaInfoHeight * myLevelDialogue[1][i].linecount)) {
 							ctx.fillStyle = '#e8e8e8';
@@ -10277,6 +10303,8 @@ function draw() {
 					// }
 
 					drawSimpleButton(loggedInExploreUser5beamID ? 'Share to Explore' : 'Share to Explore as Guest', shareToExplore, 675, tabWindowY + 210, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
+					ctx.font = '18px Helvetica';
+					drawSimpleButton('Puzzle Settings', openBatch3Settings, 815, tabWindowY + 50, 130, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b');
 					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b');
 					drawMenu0Button('EXIT', 846, cheight - 50, false, menuExitLevelCreator, 100);
 					// drawMenu2_3Button(0, 837.5, 486.95, menuExitLevelCreator);

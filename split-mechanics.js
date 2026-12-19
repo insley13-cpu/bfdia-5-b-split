@@ -98,7 +98,7 @@ function standingHeight(rider) {
 function characterMovePower(entity) {
 	const spec = UPDATE2_ENTITIES.get(entity.id);
 	if (entity.id === STAPY && entity.onob) return 0;
-	if (spec) return power * (spec.speed ?? 1);
+	if (spec) return power * (isWaterBarfBag(entity) ? 1.1 : spec.speed ?? 1);
 	if (entity.id === ROBOTY) return power * 0.35;
 	if (entity.id === DAVID) return power * 1.1;
 	if (isBug(entity)) return power * 0.6;
@@ -106,7 +106,7 @@ function characterMovePower(entity) {
 }
 
 function characterJumpVelocity(entity) {
-	const jump = UPDATE2_ENTITIES.get(entity.id)?.jump;
+	const jump = isWaterBarfBag(entity) ? 3.5 : UPDATE2_ENTITIES.get(entity.id)?.jump;
 	if (entity.id !== ROBOTY && entity.id !== FOLDY && jump === undefined) return -jumpPower;
 	let height = TILE_SIZE * (jump ?? 0.1);
 	if (entity.id === FOLDY) {
@@ -251,7 +251,7 @@ function forOverlappingTiles(x, y, halfWidth, height, visit) {
 	for (let row = top; row <= bottom; row++) {
 		for (let col = left; col <= right; col++) {
 			const tile = thisLevel[row][col];
-			if (tileOverlapsY(tile, row, y - height, y) && visit(tile)) return true;
+			if (tileOverlapsY(tile, row, y - height, y) && visit(tile, col, row)) return true;
 		}
 	}
 	return false;
@@ -318,7 +318,7 @@ function enemyGroundScore(enemy, target, direction, jump) {
 		const throttle = direction * (target.x - x) > Math.abs(vx) * 2 ? direction : 0;
 		vx = vx * damping + throttle * acceleration;
 		const nextX = x + vx;
-		if (entityFits(nextX, y, enemy.w, enemy.h)) x = nextX;
+		if (entityFits(nextX, y, enemy.w, enemy.h, enemy)) x = nextX;
 		else vx = 0;
 		vy += gravity;
 		if (enemy.id === FOLDY) vy = Math.min(vy, 2.2);
@@ -327,7 +327,7 @@ function enemyGroundScore(enemy, target, direction, jump) {
 		if (grounded) {
 			y = landing;
 			vy = 0;
-		} else if (entityFits(x, y + vy, enemy.w, enemy.h)) y += vy;
+		} else if (entityFits(x, y + vy, enemy.w, enemy.h, enemy)) y += vy;
 		else vy = 0;
 		if (y >= levelHeight * TILE_SIZE) break;
 		const danger = forOverlappingTiles(x, y + 1, enemy.w, enemy.h + 1,
@@ -349,8 +349,8 @@ function enemyFlightStep(enemy, target, speed) {
 	const fits = (x, y) => {
 		if (x < enemy.w || x > levelWidth * TILE_SIZE - enemy.w ||
 			y < enemy.h || y > levelHeight * TILE_SIZE) return false;
-		if (enemy.id === BLACK_HOLE) return !forOverlappingTiles(x, y, enemy.w, enemy.h, blackHoleBlocked);
-		return entityFits(x, y, enemy.w, enemy.h);
+		if (enemy.id === BLACK_HOLE) return !forOverlappingTiles(x, y, enemy.w, enemy.h, (tile, col, row) => blackHoleBlocked(tile, col, row, enemy));
+		return entityFits(x, y, enemy.w, enemy.h, enemy);
 	};
 	const continuous = (x, y) => enemy.id !== BELL || !enemy.rope ||
 		Boolean(bellRope(x, y - enemy.h, enemy.rope));
@@ -407,7 +407,7 @@ function steerEnemy(enemy) {
 		[enemy.vx, enemy.vy] = enemyFlightStep(enemy, nearest, speed);
 		return;
 	}
-	if (enemy.id >= 35) return;
+	if (!isContestantId(enemy.id)) return;
 	const dx = nearest.x - enemy.x;
 	const direction = Math.abs(dx) > 1 ? Math.sign(dx) : 0;
 	if (enemy.id === DORA && enemy.lavaSwimming) {
@@ -446,10 +446,12 @@ function updateEnemyContacts() {
 			attacker.frozen || attacker.deathTimer < 30 || levelTimer < attacker.stunnedUntil) continue;
 		for (let i = 0; i < charCount; i++) {
 			const target = char[i];
-			const opponent = hostile ? target.charState === 10 : isEnemy(target);
+			const opponent = attacker !== target && (attacker.zombie ? target.charState >= 9 : hostile ? target.charState === 10 : isEnemy(target));
 			if (!opponent || target.deathTimer < 30 ||
 				Math.abs(target.x - attacker.x) >= target.w + attacker.w ||
 				target.y <= attacker.y - attacker.h || attacker.y <= target.y - target.h) continue;
+			if (zombieContact(attacker, i)) continue;
+			if (attacker.zombie) continue;
 			if (isIceBug(attacker)) {
 				if (!somewhereHeated(i)) freezeCharacter(i);
 			} else if (attacker.id === BLACK_HOLE) {

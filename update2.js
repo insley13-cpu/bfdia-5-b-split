@@ -58,9 +58,9 @@ function initializeUpdate2Entities() {
 			charD[id] = charD[METAL_BOX].slice();
 			continue;
 		}
-		const h = spec.height * TILE_SIZE;
-		const w = spec.width * TILE_SIZE;
-		charD[id] = [w / 2, h, spec.weight, Math.min(h, 31), id === BOTTLE ? charD[2][4] : 0.8, false, 1.7, 1,
+		const h = id === LIY ? charD[1][1] : spec.height * TILE_SIZE;
+		const w = id === LIY ? charD[1][0] * 2 : spec.width * TILE_SIZE;
+		charD[id] = id === LIY ? charD[1].slice() : [w / 2, h, spec.weight, Math.min(h, 31), id === BOTTLE ? charD[2][4] : 0.8, false, 1.7, 1,
 			!spec.object && spec.arms !== false, spec.object ? 6 : 10];
 		const portraitScale = Math.min(1, 30 / Math.max(w, h));
 		charModels[id] = {
@@ -81,10 +81,11 @@ async function makeUpdate2Sprite(id) {
 	canvas.height = Math.ceil(height * scaleFactor);
 	const context = canvas.getContext('2d');
 	context.setTransform(canvas.width / (halfWidth * 2), 0, 0, canvas.height / height, canvas.width / 2, canvas.height);
-	if (!spec.object) {
+	if (!spec.object || spec.assetFolder) {
 		try {
 			const filename = spec.name.toLowerCase().replaceAll(' ', '-');
-			const image = await loadCharacterReference('update2/' + filename + '.svg');
+			const image = await loadCharacterReference((spec.assetFolder ?? 'update2') + '/' + filename + '.svg');
+			if (id === MARKER) uncappedMarkerSprite = await loadCharacterReference('batch3/marker-uncapped.svg');
 			update2Costumes.set(id, image);
 			drawUpdate2Costume(context, {id, w: halfWidth, h: height}, 0, false);
 			return canvas;
@@ -115,7 +116,7 @@ async function makeUpdate2Sprite(id) {
 }
 
 function drawUpdate2Costume(context, entity, tick, active, speaking = false, carried = false) {
-	const image = update2Costumes.get(entity.id);
+	const image = entity.id === MARKER && entity.capRemoved ? uncappedMarkerSprite : update2Costumes.get(entity.id);
 	if (entity.id !== DORA) {
 		drawModularCharacter(context, entity, image, tick, active, speaking, carried);
 		return;
@@ -186,6 +187,7 @@ function drawUpdate2Entity(context, entity, index) {
 	} else {
 		context.drawImage(svgChars[entity.id], entity.x - entity.w, entity.y - entity.h, entity.w * 2, entity.h);
 	}
+	drawBatch3Effect(context, entity);
 	if (entity.splashUntil > levelTimer || entity.blastUntil > levelTimer) {
 		const blast = entity.blastUntil > levelTimer;
 		const remaining = (blast ? entity.blastUntil : entity.splashUntil) - levelTimer;
@@ -211,7 +213,7 @@ function inLiquid(entity, tile) {
 }
 
 function isLava(tile) {
-	return tile === 103;
+	return tile === 103 || tile === BATCH3_CONTAMINATED_LAVA;
 }
 
 function movesFreely(entity) {
@@ -349,9 +351,10 @@ function handleFragileLanding(index, y) {
 	entity.fallPeak = y;
 }
 
-function entityFits(x, y, w, h) {
+function entityFits(x, y, w, h, entity) {
 	return x - w >= 0 && x + w <= levelWidth * TILE_SIZE && y - h >= 0 &&
-		!forOverlappingTiles(x, y, w, h, solidTile);
+		!forOverlappingTiles(x, y, w, h, (tile, col, row) => solidTile(tile) &&
+			!(tile === BATCH3_GATE && entity && canPassBatch3Gate(entity, col, row)));
 }
 
 function doraCarryHeight(dora) {
@@ -374,13 +377,13 @@ function steerDoraCargo(index) {
 	if (!entityFits(dora.x + dora.vx, cargoY + dora.vy, cargo.w, cargo.h)) dora.vy = 0;
 }
 
-function blackHoleBlocked(tile) {
-	return tile === BLACK_HOLE_GROUND;
+function blackHoleBlocked(tile, col, row, hole) {
+	return tile === BLACK_HOLE_GROUND || (tile === BATCH3_GATE && !canPassBatch3Gate(hole, col, row));
 }
 
 function moveBlackHole(index) {
 	const hole = char[index];
-	const fits = (x, y) => !forOverlappingTiles(x, y, hole.w, hole.h, blackHoleBlocked);
+	const fits = (x, y) => !forOverlappingTiles(x, y, hole.w, hole.h, (tile, col, row) => blackHoleBlocked(tile, col, row, hole));
 	const goalX = Math.max(hole.w, Math.min(levelWidth * TILE_SIZE - hole.w, hole.x + hole.vx));
 	const goalY = Math.max(hole.h, Math.min(levelHeight * TILE_SIZE, hole.y + hole.vy));
 	const x = fits(goalX, hole.y) ? goalX : hole.x;
@@ -391,7 +394,7 @@ function moveBlackHole(index) {
 	visitTileArea(x - hole.w, y - hole.h, x + hole.w, y, (row, col) => {
 		const tile = thisLevel[row][col];
 		const props = blockProperties[tile];
-		if (blackHoleBlocked(tile) || props[14] || (props[11] >= 13 && UPDATE2_TUNING.blackHolePreservesPlates)) return;
+		if (tile === BATCH3_GATE || blackHoleBlocked(tile) || props[14] || (props[11] >= 13 && UPDATE2_TUNING.blackHolePreservesPlates)) return;
 		if (props.slice(0, 4).some(Boolean) && tileOverlapsY(tile, row, y - hole.h, y)) {
 			thisLevel[row][col] = 0;
 			changed = true;
@@ -430,16 +433,34 @@ function updateBlackHoleAttraction() {
 	}
 }
 
+// Clip a rope segment against each solid tile expanded by the string radius.
 function ropeSegmentClear(ax, ay, bx, by) {
-	const steps = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) / 2);
-	for (let step = 0; step <= steps; step++) {
-		const progress = step / Math.max(1, steps);
-		const x = inter(ax, bx, progress);
-		const y = inter(ay, by, progress);
-		if (y < 0) continue;
-		if (forOverlappingTiles(x, y + 1.5, 1.5, 3, solidTile)) return false;
-	}
-	return true;
+	const margin = 1.5;
+	let clear = true;
+	visitTileArea(Math.min(ax,bx) - margin, Math.min(ay,by) - margin,
+		Math.max(ax,bx) + margin, Math.max(ay,by) + margin, (row, col) => {
+		const tile = thisLevel[row][col];
+		if (!clear || !solidTile(tile)) return;
+		const half = halfBlock(tile);
+		const top = row * TILE_SIZE + (half?.offset ?? 0);
+		let near = 0, far = 1;
+		for (const [origin, delta, min, max] of [
+			[ax, bx - ax, col * TILE_SIZE - margin, (col + 1) * TILE_SIZE + margin],
+			[ay, by - ay, top - margin, top + (half ? HALF_TILE_SIZE : TILE_SIZE) + margin],
+		]) {
+			if (!delta) {
+				if (origin < min || origin > max) return;
+				continue;
+			}
+			const first = (min - origin) / delta;
+			const last = (max - origin) / delta;
+			near = Math.max(near, Math.min(first, last));
+			far = Math.min(far, Math.max(first, last));
+			if (near > far) return;
+		}
+		clear = false;
+	});
+	return clear;
 }
 
 function ropePathClear(points) {
@@ -456,15 +477,33 @@ function shortenBellRope(points) {
 	return points;
 }
 
+function tightenBellRope(points) {
+	for (let i = 1; i < points.length - 1; i++) {
+		const before = points[i - 1], after = points[i + 1], bend = points[i];
+		const length = point => Math.hypot(point[0] - before[0], point[1] - before[1]) +
+			Math.hypot(point[0] - after[0], point[1] - after[1]);
+		// Shorten in small increments on the existing side of the corner.
+		let best = bend;
+		for (const [dx, dy] of cardinal) {
+			const point = [bend[0] + dx * 2, bend[1] + dy * 2];
+			if (length(point) + .01 < length(best) &&
+				ropeSegmentClear(...before, ...point) && ropeSegmentClear(...point, ...after)) best = point;
+		}
+		points[i] = best;
+	}
+	return shortenBellRope(points);
+}
+
 function bellRope(x, bodyTop, previous) {
 	const anchor = [x, -2 * TILE_SIZE];
 	const end = [x, bodyTop];
 	if (previous?.length) {
 		const path = [anchor, ...previous, end];
-		return ropePathClear(path) ? shortenBellRope(path) : null;
+		if (!ropePathClear(path)) return null;
+		return tightenBellRope(shortenBellRope(path));
 	}
 	if (ropeSegmentClear(...anchor, ...end)) return [anchor, end];
-	// Find the first path at spawn or after terrain closes across the rope.
+	// Find the initial path when Bell spawns.
 	const cell = TILE_SIZE / 4;
 	const start = [Math.round(x / cell), Math.round(bodyTop / cell)];
 	const queue = [{point: end, parent: -1, col: start[0], row: start[1]}];
@@ -474,7 +513,7 @@ function bellRope(x, bodyTop, previous) {
 		if (ropeSegmentClear(...node.point, ...anchor)) {
 			const points = [anchor, node.point];
 			for (let parent = node.parent; parent >= 0; parent = queue[parent].parent) points.push(queue[parent].point);
-			return shortenBellRope(points);
+			return tightenBellRope(shortenBellRope(points));
 		}
 		for (const [dx, dy] of cardinal) {
 			const col = node.col + dx;
@@ -491,19 +530,23 @@ function bellRope(x, bodyTop, previous) {
 }
 
 function moveBell(entity) {
-	const existing = entity.rope;
-	const previous = existing && ropePathClear(existing) ? existing : bellRope(entity.x, entity.y - entity.h);
-	// A switch can close over a string. Keep the existing obstruction behavior
-	// and wait for an open route when no continuous replacement is possible.
-	if (!previous) {
+	const existing = entity.rope ?? entity.blockedRope;
+	if (existing && !ropePathClear(existing)) {
+		entity.blockedRope = existing;
 		entity.rope = null;
 		entity.vx = entity.vy = 0;
 		return;
 	}
+	const previous = existing ?? bellRope(entity.x, entity.y - entity.h);
+	if (!previous) {
+		entity.vx = entity.vy = 0;
+		return;
+	}
+	entity.blockedRope = null;
 	const goalX = entity.x + entity.vx;
 	const goalY = entity.y + entity.vy;
 	for (const [x, y] of [[goalX, goalY], [goalX, entity.y], [entity.x, goalY]]) {
-		if (!entityFits(x, y, entity.w, entity.h)) continue;
+		if (!entityFits(x, y, entity.w, entity.h, entity)) continue;
 		const rope = bellRope(x, y - entity.h, previous);
 		if (!rope) continue;
 		entity.rope = rope;
@@ -531,7 +574,7 @@ function grabBellString(index) {
 	if (entity.carry || entity.frozen || entity.id === BELL || entity.id === BLACK_HOLE) return false;
 	for (const bell of char) {
 		if (bell.id !== BELL || bell.charState < 7 || bell.deathTimer < 30 || !near(index, char.indexOf(bell))) continue;
-		const rope = bell.rope ?? bellRope(bell.x, bell.y - bell.h);
+		const rope = bell.rope ?? (!bell.blockedRope && bellRope(bell.x, bell.y - bell.h));
 		if (!rope) continue;
 		const distance = 0;
 		const [x, y] = ropePointAt(rope, distance);
@@ -590,6 +633,7 @@ function moveUpdate2Entity(index) {
 			entity.vx = selected ? (Number(_keysDown[39]) - Number(_keysDown[37])) * speed : 0;
 			entity.vy = selected ? (Number(_keysDown[40]) - Number(_keysDown[38])) * speed : 0;
 		}
+		applyBatch3Wind(entity);
 		if (entity.id === BELL) moveBell(entity);
 		else moveBlackHole(index);
 		if (entity.vx) entity.dire = entity.vx < 0 ? 1 : 3;
@@ -629,19 +673,23 @@ function appendTeardropPart(entity, x, y) {
 		charCount2++;
 		return part;
 	}
+	appendRuntimeEntity(part);
+	return part;
+}
+
+function appendRuntimeEntity(entity) {
 	const oldCount = charCount;
 	const formerControl = charDepths[oldCount * 2];
 	const formerCarried = charDepths[oldCount * 2 + 1];
-	char.push(part);
+	char.push(entity);
 	charCount++;
-	charCount2++;
+	if (entity.charState >= 9) charCount2++;
 	charDepths[oldCount * 2] = oldCount;
 	charDepths[oldCount * 2 + 1] = -1;
 	charDepths[charCount * 2] = formerControl;
 	charDepths[charCount * 2 + 1] = formerCarried;
 	doorLightFade.push(0);
 	doorLightFadeDire.push(0);
-	return part;
 }
 
 function splitTeardrop(index) {

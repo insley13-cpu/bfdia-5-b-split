@@ -1,6 +1,7 @@
 // Coordinates are fractions of the unmirrored body image, measured from its
 // top-left corner. A missing part is absent. Artwork stays at its native aspect ratio.
 const characterRigs = new Map([
+	...batch3Rigs,
 	[BOTTLE, {
 		arms: [[.15, .61], [.85, .61]], legs: [[.30, .91], [.70, .91]],
 		eyes: [.54, .51], mouth: [.54, .66], limbSize: .82,
@@ -77,8 +78,10 @@ function drawCharacterLeg(context, hip, side, pose, stride, length, inkWidth) {
 	context.beginPath();
 	context.moveTo(...hip);
 	context.quadraticCurveTo(hip[0] + (footX - hip[0]) * .5, footY - length * .22, footX, footY);
-	context.lineTo(footX + length * .30, footY);
 	context.stroke();
+	context.beginPath();
+	context.ellipse(footX + length * .13, footY, Math.max(inkWidth * .70, length * .18), inkWidth * .58, 0, 0, Math.PI * 2);
+	context.fill();
 }
 
 function drawCharacterArm(context, shoulder, side, pose, stride, length, grip) {
@@ -90,7 +93,7 @@ function drawCharacterArm(context, shoulder, side, pose, stride, length, grip) {
 	} else if (pose === 'jump' || pose === 'fall' || pose === 'carried') {
 		dx = side * length * .95;
 		dy = (pose === 'fall' ? -.60 : .24) * length;
-	} else if (pose === 'throw') {
+	} else if (pose === 'throw' || pose === 'slap') {
 		dx = length * (side === 1 ? 1.32 : .85) * stride;
 		dy = -length * (.36 + stride * .48);
 	}
@@ -99,6 +102,9 @@ function drawCharacterArm(context, shoulder, side, pose, stride, length, grip) {
 	context.moveTo(...shoulder);
 	context.quadraticCurveTo(shoulder[0] + (x - shoulder[0]) * .38, y + length * .18, x, y);
 	context.stroke();
+	context.beginPath();
+	context.arc(x, y, context.lineWidth * .76, 0, Math.PI * 2);
+	context.fill();
 }
 
 function drawCharacterEyes(context, position, size, blink, gaze) {
@@ -125,8 +131,9 @@ function drawCharacterMouth(context, position, size, expression) {
 }
 
 function drawModularCharacter(context, entity, image, tick, active, speaking, carried) {
-	const rig = characterRigs.get(entity.id) ?? {};
-	const pose = characterPose(entity, rig, tick, active, carried);
+	const rig = entity.id === MARKER && entity.capRemoved ? uncappedMarkerRig : characterRigs.get(entity.id) ?? {};
+	let pose = characterPose(entity, rig, tick, active, carried);
+	if (active && entity.slapUntil > tick) pose = 'slap';
 	const inputFacing = entity.dire > 0 && entity.dire <= 2 ? -1 : 1;
 	const facing = active && !carried && !entity.carry && pose !== 'throw' && Math.abs(entity.vx) > .22
 		? Math.sign(entity.vx) : inputFacing;
@@ -139,6 +146,7 @@ function drawModularCharacter(context, entity, image, tick, active, speaking, ca
 	const swimming = pose === 'swim' || pose === 'climb';
 	let stride = stepping ? Math.sin(entity.x / Math.max(3, height * .14)) * (pose === 'run' ? 1 : .62) : 0;
 	if (swimming) stride = Math.sin(tick * .28);
+	if (pose === 'slap') stride = Math.max(0, (entity.slapUntil - tick) / 12);
 	if (pose === 'throw') stride = 1 - (tick - characterThrowPoses.get(entity)) / 12;
 	const breathing = pose === 'idle' || (pose === 'float' && rig.hovering);
 	const lift = stepping ? Math.abs(stride) * height * .022 : breathing ? Math.sin(tick * .09) * height * .012 : 0;
@@ -159,7 +167,7 @@ function drawModularCharacter(context, entity, image, tick, active, speaking, ca
 		context.rotate(tilt);
 		context.translate(0, -middle);
 	}
-	context.strokeStyle = '#20212a';
+	context.fillStyle = context.strokeStyle = '#20212a';
 	context.lineCap = context.lineJoin = 'round';
 	context.lineWidth = inkWidth;
 
@@ -172,6 +180,11 @@ function drawModularCharacter(context, entity, image, tick, active, speaking, ca
 	}
 	context.save();
 	context.scale(nativeFacing, 1);
+	if (rig.rolling && active && entity.onob) {
+		context.translate(0, middle);
+		context.rotate(facing * entity.x / Math.max(1, width / 2));
+		context.translate(0, -middle);
+	}
 	context.drawImage(image, -width / 2, top, width, bodyHeight);
 	context.restore();
 
@@ -181,6 +194,7 @@ function drawModularCharacter(context, entity, image, tick, active, speaking, ca
 		context.roundRect(-width * .42, top + bodyHeight * .58, width * .84, bodyHeight * .37, width * .08);
 		context.fill();
 	}
+	context.fillStyle = '#20212a';
 	if (rig.arms && cargo) for (const [index, hinge] of rig.arms.entries()) {
 		const shoulder = point(hinge);
 		const x = (cargo.x - entity.x) * facing + partSide(index) * cargo.w * .72;

@@ -30,7 +30,7 @@ function writePackPathMembership(data, keys) {
 		const doors = idx < 0 ? '' : rest.slice(idx);
 		const entityFormat = rest.includes(UPDATE2_ENTITY_FORMAT) ? UPDATE2_ENTITY_FORMAT : '';
 		const membership = keys?.length ? PACK_PATHS_PREFIX + JSON.stringify(keys) : '';
-		return newline + deaths + entityFormat + membership + doors + (ending ?? '\r\n');
+		return newline + deaths + entityFormat + batch3MetadataPart(rest) + membership + doors + (ending ?? '\r\n');
 	});
 }
 
