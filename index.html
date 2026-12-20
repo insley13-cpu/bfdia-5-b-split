@@ -19,7 +19,7 @@
 	<script src="batch3-characters.js?v=batch3-1"></script>
 	<script src="batch3-level.js?v=batch3-1"></script>
 	<script src="character-animation.js?v=batch3-1"></script>
-	<script src="update2-routes.js?v=batch3-1"></script>
+	<script src="update2-routes.js?v=pack-transfer-1"></script>
 	<script src="5b.js?v=batch3-1"></script>
 </head>
 <body style="overflow:hidden;">
@@ -72,8 +72,16 @@
 <dialog id="pack-importer" class="game-dialog" aria-labelledby="pack-importer-title">
 	<h2 id="pack-importer-title">Import Level Pack</h2>
 	<form>
+		<label>Copy one of your saved packs <select name="savedPack"></select></label>
+		<div class="dialog-actions">
+			<button type="button" name="copyPack" disabled>Copy Pack Text</button>
+			<button type="button" name="downloadPack" disabled>Download Pack</button>
+		</div>
+		<p role="status" aria-live="polite" hidden></p>
+		<hr>
+		<label>Choose a pack text file <input name="packFile" type="file" accept=".txt,.5b,.5bp,text/plain"></label>
 		<label>Pack name <input name="title" type="text"></label>
-		<label>Exported pack text <textarea name="data" rows="9" required autofocus></textarea></label>
+		<label>Exported pack text <textarea name="data" rows="6" required autofocus></textarea></label>
 		<p role="alert"></p>
 		<div class="dialog-actions">
 			<button type="button" onclick="this.closest('dialog').close()">Cancel</button>

@@ -135,18 +135,122 @@ function importSavedPack(text, title) {
 	return pack;
 }
 
+// Use the same level strings as Play and the existing copy action so
+// split destinations, membership, and level order survive export/import.
+function getPackTransferText(pack) {
+	if (!pack || !pack.levels?.length) throw Error('This pack has no levels to export.');
+	return getSavedPackLevelData(pack).map(level => level.data).join('');
+}
+
 function openPackImporter() {
 	const dialog = document.getElementById('pack-importer');
 	const form = dialog.querySelector('form');
+	const {savedPack, copyPack, downloadPack, packFile, data, title} = form.elements;
+	const alert = form.querySelector('[role="alert"]');
+	const status = form.querySelector('[role="status"]');
+	const setStatus = message => {
+		status.textContent = message;
+		status.hidden = !message;
+	};
 	form.reset();
-	form.querySelector('[role="alert"]').textContent = '';
+	alert.textContent = '';
+	setStatus('');
+	getSavedLevels();
+	getSavedLevelpacks();
+
+	savedPack.replaceChildren();
+	const placeholder = document.createElement('option');
+	placeholder.value = '';
+	placeholder.textContent = Object.keys(lcSavedLevelpacks).length ? 'Select a saved level pack' : 'No saved packs on this browser';
+	savedPack.append(placeholder);
+	for (const [key, pack] of Object.entries(lcSavedLevelpacks)) {
+		const option = document.createElement('option');
+		option.value = key;
+		option.textContent = (pack.title || 'Untitled pack') + ' (' + pack.levels.length + ' levels)';
+		option.disabled = !pack.levels.length;
+		savedPack.append(option);
+	}
+	const updateButtons = () => {
+		copyPack.disabled = downloadPack.disabled = !lcSavedLevelpacks[savedPack.value]?.levels?.length;
+	};
+	const selectedExport = () => {
+		const pack = lcSavedLevelpacks[savedPack.value];
+		const text = getPackTransferText(pack);
+		return {pack, text};
+	};
+	savedPack.onchange = () => {
+		updateButtons();
+		alert.textContent = '';
+		setStatus('');
+		if (!savedPack.value) return;
+		try {
+			const {pack, text} = selectedExport();
+			title.value = pack.title || '';
+			data.value = text;
+			packFile.value = '';
+			setStatus('Pack text is ready. Copy or download it to share.');
+		} catch (error) {
+			alert.textContent = error.message;
+		}
+	};
+	copyPack.onclick = async () => {
+		try {
+			const {pack, text} = selectedExport();
+			title.value = pack.title || '';
+			data.value = text;
+			try {
+				await navigator.clipboard.writeText(text);
+				setStatus('Pack text copied! Paste it into your chat.');
+			} catch {
+				data.focus();
+				data.select();
+				setStatus('Pack text selected. Press Ctrl+C or Command+C to copy.');
+			}
+		} catch (error) {
+			alert.textContent = error.message;
+		}
+	};
+	downloadPack.onclick = () => {
+		try {
+			const {pack, text} = selectedExport();
+			const url = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'}));
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = (pack.title || 'level-pack').replace(/[^a-zA-Z0-9 _.-]/g, '_') + '.txt';
+			document.body.append(link);
+			link.click();
+			link.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 1000);
+			setStatus('Pack text saved as a download.');
+		} catch (error) {
+			alert.textContent = error.message;
+		}
+	};
+	packFile.onchange = async () => {
+		const file = packFile.files[0];
+		if (!file) return;
+		alert.textContent = '';
+		setStatus('');
+		try {
+			const text = await file.text();
+			if (packFile.files[0] !== file || !dialog.open) return;
+			savedPack.value = '';
+			updateButtons();
+			title.value = file.name.replace(/\.[^.]+$/, '');
+			data.value = text;
+			setStatus('File loaded. Press Import Pack to create a new saved pack.');
+		} catch (error) {
+			alert.textContent = 'Could not read the file: ' + error.message;
+		}
+	};
+	updateButtons();
 	form.onsubmit = event => {
 		event.preventDefault();
 		try {
-			importSavedPack(form.elements.data.value, form.elements.title.value);
+			importSavedPack(data.value, title.value);
 			dialog.close();
 		} catch (error) {
-			form.querySelector('[role="alert"]').textContent = error.message;
+			alert.textContent = error.message;
 		}
 	};
 	showGameDialog(dialog);
