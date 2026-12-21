@@ -322,3 +322,62 @@ p{
 	box-sizing: border-box;
 	margin-top: .25rem;
 }
+
+/* Neutral Level Creator theme. Keep unrelated gameplay menus unchanged. */
+:is(#split-settings, #character-picker, #level-string-loader, #pack-importer) {
+	border-color: #999;
+	background: #404040;
+	color: #fff;
+}
+
+:is(#split-settings, #character-picker, #level-string-loader, #pack-importer) label,
+:is(#split-settings, #character-picker, #level-string-loader, #pack-importer) legend {
+	color: #fff;
+}
+
+:is(#split-settings, #character-picker, #level-string-loader, #pack-importer) button {
+	background: #555;
+	border-color: #aaa;
+}
+
+:is(#split-settings, #character-picker, #level-string-loader, #pack-importer) button:hover {
+	background: #707070;
+}
+
+:is(#split-settings, #character-picker, #level-string-loader, #pack-importer) :is(button, input, select, textarea):focus-visible {
+	outline: 2px solid #ddd;
+	outline-offset: 2px;
+}
+
+#split-settings fieldset {
+	border-color: #aaa;
+}
+
+#character-picker .character-results button {
+	background: #4d4d4d;
+	border-color: #888;
+}
+
+#character-picker .character-results button:hover {
+	background: #707070;
+}
+
+#character-picker .character-results button[aria-pressed="true"] {
+	background: #707070;
+	border-color: #fff;
+	box-shadow: inset 0 0 0 1px #fff;
+}
+
+#character-picker .character-portrait {
+	background: #bcbcbc;
+}
+
+:is(#level-string-loader, #pack-importer) textarea {
+	text-align: left;
+	color: #222;
+	background: #fff;
+}
+
+:is(#split-settings, #character-picker, #level-string-loader, #pack-importer) :is(input, select) {
+	color: #222;
+}
