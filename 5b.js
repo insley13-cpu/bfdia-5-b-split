@@ -9963,10 +9963,10 @@ function draw() {
 
 					ctx.font = '18px Helvetica';
 					drawSimpleButton('Split Door', selectSplitDoorTile, 675, tabWindowY + 6, 130, 30, 5, '#ffffff',
-						selectedTile === SPLIT_DOOR && tool === 0 ? '#764ba2' : '#513477', '#6a4596', '#40305b',
+						selectedTile === SPLIT_DOOR && tool === 0 ? '#808080' : '#404040', '#666666', '#555555',
 						{alt: 'Select the Split Door brush, then click the grid.'});
 					drawSimpleButton('Destinations', openSplitDoorSettings, 815, tabWindowY + 6, 130, 30, 5, '#ffffff',
-						'#513477', '#6a4596', '#40305b', {alt: 'Set the two destinations for the Split Door.'});
+						'#404040', '#666666', '#555555', {alt: 'Set the two destinations for the Split Door.'});
 
 					ctx.save();
 					ctx.beginPath();
@@ -10347,8 +10347,8 @@ function draw() {
 
 					drawSimpleButton(loggedInExploreUser5beamID ? 'Share to Explore' : 'Share to Explore as Guest', shareToExplore, 675, tabWindowY + 210, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
 					ctx.font = '18px Helvetica';
-					drawSimpleButton('Puzzle Settings', openBatch3Settings, 815, tabWindowY + 50, 130, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b');
-					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#513477', '#6a4596', '#40305b');
+					drawSimpleButton('Puzzle Settings', openBatch3Settings, 815, tabWindowY + 50, 130, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
+					drawSimpleButton('Split Door Destinations', openSplitDoorSettings, 675, tabWindowY + 250, 270, 30, 3, '#ffffff', '#404040', '#666666', '#555555');
 					drawMenu0Button('EXIT', 846, cheight - 50, false, menuExitLevelCreator, 100);
 					// drawMenu2_3Button(0, 837.5, 486.95, menuExitLevelCreator);
 					break;
