@@ -3141,7 +3141,8 @@ function playGame() {
 
 function gameDialogOpen() {
 	return splitSettingsDialog?.open || restartLevelDialog?.open || document.getElementById('character-picker').open ||
-		document.getElementById('pack-importer').open || batch3SettingsDialog?.open;
+		document.getElementById('pack-importer').open || batch3SettingsDialog?.open ||
+		document.getElementById('level-string-loader')?.open;
 }
 
 function showGameDialog(dialog) {
@@ -7357,10 +7358,52 @@ function generateLevelString() {
 }
 
 function openLevelLoader() {
-	lcPopUpNextFrame = true;
-	lcPopUpType = 0;
+	// A real textarea supports the browser's keyboard and context-menu clipboard
+	// actions without needing navigator.clipboard.readText() permission.
+	let dialog = document.getElementById('level-string-loader');
+	if (!dialog) {
+		dialog = document.createElement('dialog');
+		dialog.id = 'level-string-loader';
+		dialog.className = 'game-dialog';
+		dialog.setAttribute('aria-labelledby', 'level-string-loader-title');
+		dialog.innerHTML = `
+			<h2 id="level-string-loader-title">Load String</h2>
+			<form>
+				<label>Paste your level's string here:
+					<textarea name="levelString" rows="16" required autofocus wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+				</label>
+				<div class="dialog-actions">
+					<button type="button" name="cancel">Cancel</button>
+					<button type="submit">Load</button>
+				</div>
+			</form>`;
+		dialog.style.maxWidth = 'min(750px, 90vw)';
+		dialog.style.width = 'min(750px, 90vw)';
+		const form = dialog.querySelector('form');
+		const field = form.elements.levelString;
+		field.style.width = '100%';
+		field.style.boxSizing = 'border-box';
+		field.style.fontFamily = 'monospace';
+		field.style.maxHeight = '55vh';
+		field.style.userSelect = 'text';
+		form.elements.cancel.addEventListener('click', () => dialog.close());
+		form.addEventListener('submit', event => {
+			event.preventDefault();
+			if (menuScreen !== 5 || !field.value.trim()) return;
+			const value = field.value;
+			dialog.close();
+			field.value = '';
+			readLevelString(value);
+			lcSetZoom(0);
+		});
+		document.body.appendChild(dialog);
+	}
+	deselectAllTextBoxes();
+	lcPopUp = lcPopUpNextFrame = false;
 	levelLoadString = '';
-	textBoxes[0][2].text = '';
+	dialog.querySelector('textarea').value = '';
+	showGameDialog(dialog);
+	dialog.querySelector('textarea').focus();
 }
 
 function readLevelString(str) {
